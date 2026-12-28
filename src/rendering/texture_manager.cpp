@@ -78,7 +78,10 @@ bool TextureManager::loadTexture(TextureId texture_id, const char *file_path) {
 // unsigned int TextureManager::hashPixel(int x, int y, int seed) const
 // └── returns a deterministic pseudo-random byte value for entity sprite noise
 unsigned int TextureManager::hashPixel(int x, int y, int seed) const {
-    unsigned int value = static_cast<unsigned int>(x * 374761393 + y * 668265263 + seed * 1442695041);
+    // cast to unsigned before multiplying to avoid signed overflow under ubsan
+    unsigned int value = static_cast<unsigned int>(x) * 374761393u
+        + static_cast<unsigned int>(y) * 668265263u
+        + static_cast<unsigned int>(seed) * 1442695041u;
     value = (value ^ (value >> 13)) * 1274126177u;
     return value ^ (value >> 16);
 }

@@ -19,6 +19,10 @@ public:
     TextureManager();
     ~TextureManager();
 
+    // prevent shallow copying of owned opengl texture handles
+    TextureManager(const TextureManager &) = delete;
+    TextureManager &operator=(const TextureManager &) = delete;
+
     // loading and lookup methods
     void loadAll();
     void loadThemeTextures(const MapTheme &theme);
