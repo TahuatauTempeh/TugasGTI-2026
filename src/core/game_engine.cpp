@@ -161,7 +161,9 @@ void GameEngine::resetGame() {
     player.setYawAngle(best_yaw);
 
     enemy_manager.spawnEnemies(game_map, prop_manager, player, theme.rare_enemy_count);
-    if (!demo_mode) {
+    if (demo_mode) {
+        collectDemoViewpoints();
+    } else {
         setMouseCaptured(true);
     }
 }
@@ -335,44 +337,183 @@ void GameEngine::renderFrame() {
     );
 }
 
+// void GameEngine::collectDemoViewpoints()
+// └── scans the generated map to find real atrium, hallway, ramp, and water/pit landmarks
+void GameEngine::collectDemoViewpoints() {
+    demo_viewpoints.clear();
+
+    // viewpoint 1: spawn view
+    demo_viewpoints.push_back({
+        player.getX(),
+        player.getZ(),
+        game_map.getFloorHeightAt(player.getX(), player.getZ()),
+        player.getYawAngle(),
+        0.0f,
+        "shot_1_spawn.ppm"
+    });
+
+    auto findOpenYaw = [&](int cell_x, int cell_z) -> float {
+        const float yaws[4] = {0.0f, 90.0f, 180.0f, 270.0f};
+        const int dx[4] = {1, 0, -1, 0};
+        const int dz[4] = {0, 1, 0, -1};
+        int best_clear = -1;
+        float best_yaw = 0.0f;
+        for (int dir = 0; dir < 4; dir++) {
+            int clear_steps = 0;
+            for (int step = 1; step <= 8; step++) {
+                if (game_map.isWall(cell_x + dx[dir] * step, cell_z + dz[dir] * step)) {
+                    break;
+                }
+                clear_steps++;
+            }
+            if (clear_steps > best_clear) {
+                best_clear = clear_steps;
+                best_yaw = yaws[dir];
+            }
+        }
+        return best_yaw;
+    };
+
+    // viewpoint 2: open multi-story atrium room looking up at stacked balconies
+    bool found_atrium = false;
+    for (int z = 2; z < map_height - 2 && !found_atrium; z++) {
+        for (int x = 2; x < map_width - 2 && !found_atrium; x++) {
+            MapCell cell = game_map.getCell(x, z);
+            if (cell.type == CellType::floor && cell.section_id == 3 && cell.visible_upper_floors >= 5) {
+                float wx = (static_cast<float>(x) + 0.5f) * cell_size;
+                float wz = (static_cast<float>(z) + 0.5f) * cell_size;
+                if (!prop_manager.isBlockedByProp(wx, wz, player_collision_radius)) {
+                    demo_viewpoints.push_back({wx, wz, cell.floor_height, findOpenYaw(x, z), 38.0f, "shot_2_atrium_room.ppm"});
+                    found_atrium = true;
+                }
+            }
+        }
+    }
+
+    // viewpoint 3: open multi-story atrium hallway looking forward and up
+    bool found_hall = false;
+    for (int z = 2; z < map_height - 2 && !found_hall; z++) {
+        for (int x = 2; x < map_width - 2 && !found_hall; x++) {
+            MapCell cell = game_map.getCell(x, z);
+            if (cell.type == CellType::floor && cell.section_id == 0 && cell.visible_upper_floors >= 4) {
+                float wx = (static_cast<float>(x) + 0.5f) * cell_size;
+                float wz = (static_cast<float>(z) + 0.5f) * cell_size;
+                demo_viewpoints.push_back({wx, wz, cell.floor_height, findOpenYaw(x, z), 26.0f, "shot_3_atrium_hallway.ppm"});
+                found_hall = true;
+            }
+        }
+    }
+
+    // viewpoint 4: standing beside a ramp facing toward the sloped transition
+    bool found_ramp = false;
+    const int dx[4] = {1, 0, -1, 0};
+    const int dz[4] = {0, 1, 0, -1};
+    const float face_ramp_yaw[4] = {0.0f, 90.0f, 180.0f, 270.0f};
+    for (int z = 2; z < map_height - 2 && !found_ramp; z++) {
+        for (int x = 2; x < map_width - 2 && !found_ramp; x++) {
+            MapCell cell = game_map.getCell(x, z);
+            if (cell.type != CellType::floor) {
+                continue;
+            }
+            for (int dir = 0; dir < 4; dir++) {
+                MapCell neighbor = game_map.getCell(x + dx[dir], z + dz[dir]);
+                bool is_ramp = (neighbor.type == CellType::ramp_north || neighbor.type == CellType::ramp_south
+                    || neighbor.type == CellType::ramp_east || neighbor.type == CellType::ramp_west);
+                if (is_ramp) {
+                    float wx = (static_cast<float>(x) + 0.5f) * cell_size;
+                    float wz = (static_cast<float>(z) + 0.5f) * cell_size;
+                    if (!prop_manager.isBlockedByProp(wx, wz, player_collision_radius)) {
+                        demo_viewpoints.push_back({wx, wz, cell.floor_height, face_ramp_yaw[dir], -6.0f, "shot_4_ramps.ppm"});
+                        found_ramp = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // viewpoint 5: water pool room (map 3), or pit hole rim (map 2), or tall pillar hall (map 1)
+    bool found_feature = false;
+    for (int z = 2; z < map_height - 2 && !found_feature; z++) {
+        for (int x = 2; x < map_width - 2 && !found_feature; x++) {
+            MapCell cell = game_map.getCell(x, z);
+            if (cell.type == CellType::water) {
+                float wx = (static_cast<float>(x) + 0.5f) * cell_size;
+                float wz = (static_cast<float>(z) + 0.5f) * cell_size;
+                demo_viewpoints.push_back({wx, wz, cell.floor_height, findOpenYaw(x, z), -18.0f, "shot_5_feature.ppm"});
+                found_feature = true;
+            }
+        }
+    }
+    if (!found_feature) {
+        for (int z = 2; z < map_height - 2 && !found_feature; z++) {
+            for (int x = 2; x < map_width - 2 && !found_feature; x++) {
+                MapCell cell = game_map.getCell(x, z);
+                if (cell.type != CellType::floor) {
+                    continue;
+                }
+                for (int dir = 0; dir < 4; dir++) {
+                    if (game_map.getCell(x + dx[dir], z + dz[dir]).type == CellType::pit_hole) {
+                        float wx = (static_cast<float>(x) + 0.5f) * cell_size;
+                        float wz = (static_cast<float>(z) + 0.5f) * cell_size;
+                        demo_viewpoints.push_back({wx, wz, cell.floor_height, face_ramp_yaw[dir], -24.0f, "shot_5_feature.ppm"});
+                        found_feature = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if (!found_feature) {
+        for (int z = 2; z < map_height - 2 && !found_feature; z++) {
+            for (int x = 2; x < map_width - 2 && !found_feature; x++) {
+                MapCell cell = game_map.getCell(x, z);
+                if (cell.type == CellType::floor && cell.section_id == 1) {
+                    float wx = (static_cast<float>(x) + 0.5f) * cell_size;
+                    float wz = (static_cast<float>(z) + 0.5f) * cell_size;
+                    if (!prop_manager.isBlockedByProp(wx, wz, player_collision_radius)) {
+                        demo_viewpoints.push_back({wx, wz, cell.floor_height, findOpenYaw(x, z), 0.0f, "shot_5_feature.ppm"});
+                        found_feature = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
 // void GameEngine::updateDemoScript(float delta_time)
-// └── drives a smooth scripted walkthrough simulating mouse look + wasd + shooting
+// └── visits real map landmarks (spawn, atrium room, atrium hallway, ramp, water/pit) and saves shots
 void GameEngine::updateDemoScript(float delta_time) {
     demo_elapsed += delta_time;
-
     input_state.clearAll();
-    if (demo_elapsed < 0.7f) {
+
+    if (demo_viewpoints.empty()) {
+        return;
+    }
+
+    int slot = std::min(static_cast<int>(demo_elapsed / 0.55f), static_cast<int>(demo_viewpoints.size()) - 1);
+    const DemoViewpoint &vp = demo_viewpoints[static_cast<size_t>(slot)];
+
+    if (demo_shot_index == slot) {
+        // turn on minimap from shot 2 onward so radar stays checked across landmarks
+        if (slot == 1 && !hud_renderer.isMinimapVisible()) {
+            hud_renderer.toggleMinimap();
+        }
+        player.setPosition(vp.pos_x, vp.pos_z, vp.floor_y);
+        player.setYawAngle(vp.yaw_angle);
+        player.rotateLook(0.0f, vp.pitch_angle - player.getPitchAngle());
+    }
+
+    float time_in_slot = demo_elapsed - static_cast<float>(slot) * 0.55f;
+    if (slot == 0 && time_in_slot < 0.25f) {
         input_state.setMoveForward(true);
-    } else if (demo_elapsed < 1.6f) {
-        // tilt camera upward to inspect open multi-story atrium floors overhead
-        player.rotateLook(18.0f * delta_time, 32.0f * delta_time);
-    } else if (demo_elapsed < 2.4f) {
-        player.rotateLook(-24.0f * delta_time, -20.0f * delta_time);
     } else {
         player.rotateLook(12.0f * delta_time, 0.0f);
     }
 
-    // toggle minimap mid-demo so screenshots verify it visually
-    if (demo_shot_index == 0 && demo_elapsed >= 0.4f) {
-        saveScreenshotPpm((demo_output_dir + "/frame_1_start.ppm").c_str());
-        demo_shot_index = 1;
-    } else if (demo_shot_index == 1 && demo_elapsed >= 1.25f) {
-        hud_renderer.toggleMinimap();
-        fireWeapon();
-        demo_shot_index = 2;
-    } else if (demo_shot_index == 2 && demo_elapsed >= 1.32f) {
-        saveScreenshotPpm((demo_output_dir + "/frame_2_action_minimap.ppm").c_str());
-        demo_shot_index = 3;
-    } else if (demo_shot_index == 3 && demo_elapsed >= 2.2f) {
-        lantern.toggle();
-        demo_shot_index = 4;
-    } else if (demo_shot_index == 4 && demo_elapsed >= 2.35f) {
-        saveScreenshotPpm((demo_output_dir + "/frame_3_lantern_off.ppm").c_str());
-        lantern.toggle();
-        demo_shot_index = 5;
-    } else if (demo_shot_index == 5 && demo_elapsed >= 2.8f) {
-        saveScreenshotPpm((demo_output_dir + "/frame_4_final.ppm").c_str());
-        demo_shot_index = 6;
+    if (demo_shot_index == slot && time_in_slot >= 0.30f) {
+        saveScreenshotPpm((demo_output_dir + "/" + vp.file_name).c_str());
+        demo_shot_index++;
     }
 }
 

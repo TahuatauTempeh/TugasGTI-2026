@@ -37,11 +37,20 @@ private:
     float hit_marker_timer;
 
     // optional automated demo-test mode for live on-screen verification
+    struct DemoViewpoint {
+        float pos_x;
+        float pos_z;
+        float floor_y;
+        float yaw_angle;
+        float pitch_angle;
+        const char *file_name;
+    };
     bool demo_mode;
     std::string demo_output_dir;
     float demo_elapsed;
     int demo_shot_index;
     bool skip_fps_sample;
+    std::vector<DemoViewpoint> demo_viewpoints;
 
     // composed game subsystems
     InputState input_state;
@@ -66,6 +75,7 @@ private:
     void selectRandomTheme(bool avoid_current);
     void updateFrame(float delta_time);
     void renderFrame();
+    void collectDemoViewpoints();
     void updateDemoScript(float delta_time);
     void saveScreenshotPpm(const char *file_path) const;
 

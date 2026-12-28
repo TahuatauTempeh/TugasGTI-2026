@@ -47,12 +47,22 @@ void WorldRenderer::drawFloorAndCeiling(const GameMap &game_map, const Player &p
         }
     }
 
-    // pass 2: variable-height ceilings and vertical drop walls between low and tall rooms
+    // pass 2: variable-height ceilings using ceiling texture
     glBindTexture(GL_TEXTURE_2D, texture_manager.getTexture(TextureId::ceiling));
     for (int cell_z = min_z; cell_z <= max_z; cell_z++) {
         for (int cell_x = min_x; cell_x <= max_x; cell_x++) {
             if (!game_map.isWall(cell_x, cell_z)) {
-                drawCeilingAndDrops(game_map, cell_x, cell_z);
+                drawCeiling(game_map, cell_x, cell_z);
+            }
+        }
+    }
+
+    // pass 2b: vertical ceiling drop walls rendered with wall texture so they never look sideways
+    glBindTexture(GL_TEXTURE_2D, texture_manager.getTexture(TextureId::wall));
+    for (int cell_z = min_z; cell_z <= max_z; cell_z++) {
+        for (int cell_x = min_x; cell_x <= max_x; cell_x++) {
+            if (!game_map.isWall(cell_x, cell_z)) {
+                drawCeilingDrops(game_map, cell_x, cell_z);
             }
         }
     }
@@ -225,6 +235,29 @@ void WorldRenderer::drawFloorAndRiser(const GameMap &game_map, int cell_x, int c
             glVertex3f(max_x, std::max(y_ne, y_se), y_ne > y_se ? min_z : max_z);
             glEnd();
         }
+        // north and south triangular skirts for east/west ramps
+        if (!game_map.isWall(cell_x, cell_z - 1) && game_map.getCell(cell_x, cell_z - 1).floor_height < cell.floor_height + 0.05f) {
+            glBegin(GL_TRIANGLES);
+            glNormal3f(0.0f, 0.0f, -1.0f);
+            glTexCoord2f(0.0f, 0.0f);
+            glVertex3f(min_x, cell.floor_height, min_z);
+            glTexCoord2f(1.0f, 0.0f);
+            glVertex3f(max_x, cell.floor_height, min_z);
+            glTexCoord2f(0.5f, 0.5f);
+            glVertex3f(y_ne > y_nw ? max_x : min_x, std::max(y_nw, y_ne), min_z);
+            glEnd();
+        }
+        if (!game_map.isWall(cell_x, cell_z + 1) && game_map.getCell(cell_x, cell_z + 1).floor_height < cell.floor_height + 0.05f) {
+            glBegin(GL_TRIANGLES);
+            glNormal3f(0.0f, 0.0f, 1.0f);
+            glTexCoord2f(0.0f, 0.0f);
+            glVertex3f(max_x, cell.floor_height, max_z);
+            glTexCoord2f(1.0f, 0.0f);
+            glVertex3f(min_x, cell.floor_height, max_z);
+            glTexCoord2f(0.5f, 0.5f);
+            glVertex3f(y_se > y_sw ? max_x : min_x, std::max(y_sw, y_se), max_z);
+            glEnd();
+        }
     }
 
     // draw vertical step risers where an elevated cell borders a lower open tile
@@ -300,9 +333,9 @@ void WorldRenderer::drawWaterSurfaces(const GameMap &game_map, int min_x, int ma
     glColor3f(1.0f, 1.0f, 1.0f);
 }
 
-// void WorldRenderer::drawCeilingAndDrops(const GameMap &game_map, int cell_x, int cell_z) const
-// └── draws ceiling tile and seals vertical gaps where low corridors meet tall rooms
-void WorldRenderer::drawCeilingAndDrops(const GameMap &game_map, int cell_x, int cell_z) const {
+// void WorldRenderer::drawCeiling(const GameMap &game_map, int cell_x, int cell_z) const
+// └── draws the horizontal ceiling quad for a single non-wall cell
+void WorldRenderer::drawCeiling(const GameMap &game_map, int cell_x, int cell_z) const {
     MapCell cell = game_map.getCell(cell_x, cell_z);
     float min_x = static_cast<float>(cell_x) * cell_size;
     float max_x = min_x + cell_size;
@@ -321,6 +354,17 @@ void WorldRenderer::drawCeilingAndDrops(const GameMap &game_map, int cell_x, int
     glTexCoord2f(0.0f, 1.0f);
     glVertex3f(min_x, top_y, max_z);
     glEnd();
+}
+
+// void WorldRenderer::drawCeilingDrops(const GameMap &game_map, int cell_x, int cell_z) const
+// └── seals vertical gaps between tall rooms/atriums and lower corridors using wall textures
+void WorldRenderer::drawCeilingDrops(const GameMap &game_map, int cell_x, int cell_z) const {
+    MapCell cell = game_map.getCell(cell_x, cell_z);
+    float min_x = static_cast<float>(cell_x) * cell_size;
+    float max_x = min_x + cell_size;
+    float min_z = static_cast<float>(cell_z) * cell_size;
+    float max_z = min_z + cell_size;
+    float top_y = cell.ceiling_height;
 
     // seal vertical ceiling step between tall atrium/room and lower adjacent corridor
     auto drawDrop = [&](int nx, int nz, float ax, float az, float bx, float bz, float norm_x, float norm_z) {

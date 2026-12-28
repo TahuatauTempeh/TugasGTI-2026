@@ -35,10 +35,11 @@ private:
     void sealOuterBorders(std::vector<MapCell> &grid, const MapTheme &theme) const;
 
     // private section decoration helpers
-    void applyRoomSections(std::vector<MapCell> &grid, const std::vector<RoomBounds> &rooms, const MapTheme &theme, PropManager &prop_manager) const;
+    void applyRoomSections(std::vector<MapCell> &grid, const std::vector<RoomBounds> &rooms, const MapTheme &theme) const;
     void carveAtriumHallways(std::vector<MapCell> &grid, const MapTheme &theme) const;
     void placeRampsAroundElevated(std::vector<MapCell> &grid, const MapTheme &theme) const;
     void placePitHolesAndWater(std::vector<MapCell> &grid, const std::vector<RoomBounds> &rooms, const MapTheme &theme) const;
+    void placePillars(const std::vector<MapCell> &grid, const std::vector<RoomBounds> &rooms, const MapTheme &theme, PropManager &prop_manager) const;
     void placeMiniLights(const std::vector<MapCell> &grid, const std::vector<RoomBounds> &rooms, const MapTheme &theme, LightManager &light_manager) const;
     void placeExitPortal(std::vector<MapCell> &grid) const;
 
