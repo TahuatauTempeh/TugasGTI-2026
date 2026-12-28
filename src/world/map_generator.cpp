@@ -647,8 +647,8 @@ void MapGenerator::placeRampsAroundElevated(std::vector<MapCell> &grid, const Ma
             }
 
             if (ramp_type != cell.type) {
-                // clamp extreme jumps so single-tile ramps stay visually natural
-                float clamped_top = std::min(ramp_top, cell.floor_height + 0.90f);
+                // clamp extreme jumps while matching our 1.15f floor step so ramp tops meet ledges cleanly
+                float clamped_top = std::min(ramp_top, cell.floor_height + 1.20f);
                 cell.type = ramp_type;
                 cell.ramp_target_height = clamped_top;
                 cell.ceiling_height = std::max(cell.ceiling_height, clamped_top + theme.base_ceiling_height);

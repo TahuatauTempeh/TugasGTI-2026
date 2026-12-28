@@ -261,7 +261,7 @@ void WorldRenderer::drawFloorAndRiser(const GameMap &game_map, int cell_x, int c
     }
 
     // draw vertical step risers where an elevated cell borders a lower open tile
-    if (cell.floor_height > -0.3f) {
+    if (cell.type != CellType::pit_hole) {
         auto drawRiser = [&](int nx, int nz, float ax, float az, float bx, float bz, float norm_x, float norm_z) {
             if (game_map.isWall(nx, nz)) {
                 return;
@@ -272,7 +272,7 @@ void WorldRenderer::drawFloorAndRiser(const GameMap &game_map, int cell_x, int c
                 || neighbor.type == CellType::ramp_east || neighbor.type == CellType::ramp_west) {
                 return;
             }
-            if (neighbor.floor_height < cell.floor_height - 0.05f) {
+            if (neighbor.floor_height < cell.floor_height - 0.04f) {
                 glBegin(GL_QUADS);
                 glNormal3f(norm_x, 0.0f, norm_z);
                 glTexCoord2f(0.0f, 0.0f);
@@ -463,6 +463,16 @@ void WorldRenderer::drawAtriumBalconies(const GameMap &game_map, int min_x, int 
         glVertex3f(ox2, y_top, oz2);
         glVertex3f(ox2, y_rail, oz2);
         glVertex3f(ox1, y_rail, oz1);
+        // top handrail cap so balcony parapets look finished from upper floors too
+        glNormal3f(0.0f, 1.0f, 0.0f);
+        float cap_x1 = ox1 - in_x * 0.09f;
+        float cap_z1 = oz1 - in_z * 0.09f;
+        float cap_x2 = ox2 - in_x * 0.09f;
+        float cap_z2 = oz2 - in_z * 0.09f;
+        glVertex3f(cap_x1, y_rail, cap_z1);
+        glVertex3f(ox1, y_rail, oz1);
+        glVertex3f(ox2, y_rail, oz2);
+        glVertex3f(cap_x2, y_rail, cap_z2);
         glEnd();
 
         // subtle recessed light strip under each floor edge so every tier reads clearly overhead
