@@ -59,8 +59,70 @@ int GameMap::worldToCell(float world_coordinate) const {
     return static_cast<int>(std::floor(world_coordinate / cell_size));
 }
 
+// float GameMap::getSmoothCornerFloorHeight(int vertex_x, int vertex_z, float reference_height) const
+// └── averages nearby walkable floor heights sharing one grid corner for smooth continuous slopes
+float GameMap::getSmoothCornerFloorHeight(int vertex_x, int vertex_z, float reference_height) const {
+    const int offset_x[4] = {-1, 0, -1, 0};
+    const int offset_z[4] = {-1, -1, 0, 0};
+
+    float sum = 0.0f;
+    int count = 0;
+    for (int index = 0; index < 4; index++) {
+        int cx = vertex_x + offset_x[index];
+        int cz = vertex_z + offset_z[index];
+        MapCell cell = getCell(cx, cz);
+        if (cell.type == CellType::wall || cell.type == CellType::pit_hole || cell.type == CellType::water) {
+            continue;
+        }
+
+        // evaluate this cell's height at the shared corner (vertex_x, vertex_z)
+        float sample_h = cell.floor_height;
+        bool is_north_edge = (vertex_z == cz);
+        bool is_south_edge = (vertex_z == cz + 1);
+        bool is_west_edge = (vertex_x == cx);
+        bool is_east_edge = (vertex_x == cx + 1);
+        if ((cell.type == CellType::ramp_north && is_north_edge)
+            || (cell.type == CellType::ramp_south && is_south_edge)
+            || (cell.type == CellType::ramp_west && is_west_edge)
+            || (cell.type == CellType::ramp_east && is_east_edge)) {
+            sample_h = cell.ramp_target_height;
+        }
+
+        if (std::fabs(sample_h - reference_height) <= 1.25f) {
+            sum += sample_h;
+            count++;
+        }
+    }
+
+    return count > 0 ? sum / static_cast<float>(count) : reference_height;
+}
+
+// float GameMap::getSmoothCornerCeilingHeight(int vertex_x, int vertex_z, float reference_ceiling) const
+// └── averages nearby ceiling heights sharing one grid corner for smooth roof transitions
+float GameMap::getSmoothCornerCeilingHeight(int vertex_x, int vertex_z, float reference_ceiling) const {
+    const int offset_x[4] = {-1, 0, -1, 0};
+    const int offset_z[4] = {-1, -1, 0, 0};
+
+    float sum = 0.0f;
+    int count = 0;
+    for (int index = 0; index < 4; index++) {
+        int cx = vertex_x + offset_x[index];
+        int cz = vertex_z + offset_z[index];
+        MapCell cell = getCell(cx, cz);
+        if (cell.type == CellType::wall) {
+            continue;
+        }
+        if (std::fabs(cell.ceiling_height - reference_ceiling) <= 2.2f) {
+            sum += cell.ceiling_height;
+            count++;
+        }
+    }
+
+    return count > 0 ? sum / static_cast<float>(count) : reference_ceiling;
+}
+
 // float GameMap::getFloorHeightAt(float world_x, float world_z) const
-// └── returns exact walkable floor height, interpolating ramps and dropping pits to -10
+// └── bilinearly interpolates smooth shared corners so walking matches the rendered floor slope
 float GameMap::getFloorHeightAt(float world_x, float world_z) const {
     int cell_x = worldToCell(world_x);
     int cell_z = worldToCell(world_z);
@@ -72,25 +134,21 @@ float GameMap::getFloorHeightAt(float world_x, float world_z) const {
     if (cell.type == CellType::pit_hole) {
         return -10.0f;
     }
-
-    float local_x = (world_x / cell_size) - static_cast<float>(cell_x);
-    float local_z = (world_z / cell_size) - static_cast<float>(cell_z);
-    float delta_h = cell.ramp_target_height - cell.floor_height;
-
-    if (cell.type == CellType::ramp_north) {
-        return cell.floor_height + (1.0f - local_z) * delta_h;
-    }
-    if (cell.type == CellType::ramp_south) {
-        return cell.floor_height + local_z * delta_h;
-    }
-    if (cell.type == CellType::ramp_east) {
-        return cell.floor_height + local_x * delta_h;
-    }
-    if (cell.type == CellType::ramp_west) {
-        return cell.floor_height + (1.0f - local_x) * delta_h;
+    if (cell.type == CellType::water) {
+        return cell.floor_height;
     }
 
-    return cell.floor_height;
+    float local_x = std::max(0.0f, std::min(1.0f, (world_x / cell_size) - static_cast<float>(cell_x)));
+    float local_z = std::max(0.0f, std::min(1.0f, (world_z / cell_size) - static_cast<float>(cell_z)));
+
+    float y_nw = getSmoothCornerFloorHeight(cell_x, cell_z, cell.floor_height);
+    float y_ne = getSmoothCornerFloorHeight(cell_x + 1, cell_z, cell.floor_height);
+    float y_sw = getSmoothCornerFloorHeight(cell_x, cell_z + 1, cell.floor_height);
+    float y_se = getSmoothCornerFloorHeight(cell_x + 1, cell_z + 1, cell.floor_height);
+
+    float top_h = y_nw + (y_ne - y_nw) * local_x;
+    float bottom_h = y_sw + (y_se - y_sw) * local_x;
+    return top_h + (bottom_h - top_h) * local_z;
 }
 
 // float GameMap::getCeilingHeightAt(float world_x, float world_z, float radius) const

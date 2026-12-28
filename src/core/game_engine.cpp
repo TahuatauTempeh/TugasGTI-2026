@@ -297,7 +297,7 @@ void GameEngine::renderFrame() {
     if (lantern.isEnabled()) {
         glClearColor(theme.clear_color[0], theme.clear_color[1], theme.clear_color[2], 1.0f);
     } else {
-        glClearColor(theme.clear_color[0] * 0.35f, theme.clear_color[1] * 0.35f, theme.clear_color[2] * 0.35f, 1.0f);
+        glClearColor(theme.clear_color[0] * 0.22f, theme.clear_color[1] * 0.22f, theme.clear_color[2] * 0.22f, 1.0f);
     }
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);

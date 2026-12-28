@@ -35,6 +35,8 @@ public:
     bool isPitAt(float world_x, float world_z) const;
     int worldToCell(float world_coordinate) const;
     float getFloorHeightAt(float world_x, float world_z) const;
+    float getSmoothCornerFloorHeight(int vertex_x, int vertex_z, float reference_height) const;
+    float getSmoothCornerCeilingHeight(int vertex_x, int vertex_z, float reference_ceiling) const;
     float getCeilingHeightAt(float world_x, float world_z, float radius) const;
     bool canStandAt(float world_x, float world_z, float radius) const;
     bool isSafeForEnemy(float world_x, float world_z, float radius) const;

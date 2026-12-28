@@ -52,12 +52,11 @@ void Lantern::applyLightingAndFog(const Player &player, const MapTheme &theme) c
     glMaterialfv(GL_FRONT, GL_SPECULAR, material_specular);
     glMateriali(GL_FRONT, GL_SHININESS, 4);
 
-    // use theme ambient color so liminal offices have soft base visibility even with lantern off
-    float ambient_scale = is_enabled ? 1.0f : 0.45f;
+    // keep unlit areas barely visible (subtle dark silhouettes) when the lantern is off
     GLfloat global_ambient[4] = {
-        theme.ambient_color[0] * ambient_scale,
-        theme.ambient_color[1] * ambient_scale,
-        theme.ambient_color[2] * ambient_scale,
+        is_enabled ? theme.ambient_color[0] : std::max(0.035f, std::min(theme.ambient_color[0] * 0.20f, 0.065f)),
+        is_enabled ? theme.ambient_color[1] : std::max(0.035f, std::min(theme.ambient_color[1] * 0.20f, 0.065f)),
+        is_enabled ? theme.ambient_color[2] : std::max(0.035f, std::min(theme.ambient_color[2] * 0.20f, 0.065f)),
         1.0f
     };
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, global_ambient);
@@ -91,9 +90,9 @@ void Lantern::applyLightingAndFog(const Player &player, const MapTheme &theme) c
         glLightf(GL_LIGHT0, GL_LINEAR_ATTENUATION, 1.1f / light_range);
         glLightf(GL_LIGHT0, GL_QUADRATIC_ATTENUATION, 0.9f / (light_range * light_range));
     } else {
-        GLfloat diffuse_off[4] = {0.05f, 0.06f, 0.09f, 1.0f};
+        GLfloat diffuse_off[4] = {0.03f, 0.035f, 0.045f, 1.0f};
         GLfloat specular_off[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-        GLfloat ambient_off[4] = {0.01f, 0.01f, 0.02f, 1.0f};
+        GLfloat ambient_off[4] = {0.008f, 0.008f, 0.012f, 1.0f};
 
         glLightfv(GL_LIGHT0, GL_DIFFUSE, diffuse_off);
         glLightfv(GL_LIGHT0, GL_SPECULAR, specular_off);
@@ -104,9 +103,15 @@ void Lantern::applyLightingAndFog(const Player &player, const MapTheme &theme) c
         glLightf(GL_LIGHT0, GL_QUADRATIC_ATTENUATION, 0.15f);
     }
 
-    // configure theme-matched distance fog
+    // configure theme-matched distance fog (darkened heavily when lantern is off)
     glEnable(GL_FOG);
-    GLfloat fog_color[4] = {theme.fog_color[0], theme.fog_color[1], theme.fog_color[2], 1.0f};
+    float fog_dim = is_enabled ? 1.0f : 0.22f;
+    GLfloat fog_color[4] = {
+        theme.fog_color[0] * fog_dim,
+        theme.fog_color[1] * fog_dim,
+        theme.fog_color[2] * fog_dim,
+        1.0f
+    };
     glFogfv(GL_FOG_COLOR, fog_color);
     glFogi(GL_FOG_MODE, GL_LINEAR);
     if (is_enabled) {
