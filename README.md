@@ -53,9 +53,12 @@ src/
 third_party/
 └── stb_image.h                 # single-header image loader
 assets/
-└── Wall_sprite.png             # legacy wall texture
-└── Floor_sprite.png            # legacy floor texture
-└── Ceiling_sprite.png          # legacy ceiling texture
+└── office_wall.jpg             # level 0 yellow wallpaper photo texture
+└── office_floor.jpg            # level 0 damp carpet photo texture
+└── office_ceiling.jpg          # level 0 drop-ceiling tile photo texture
+└── garage_wall.jpg             # parking garage concrete panel texture
+└── garage_floor.jpg            # parking garage asphalt floor texture
+└── garage_ceiling.jpg          # parking garage concrete ceiling texture
 └── Enemy_sprite.jpeg           # stalker entity sprite texture
 Makefile                        # build script for macos and linux
 compile.txt                     # manual compile commands

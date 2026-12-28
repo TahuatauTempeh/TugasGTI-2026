@@ -46,10 +46,10 @@ void ThemeRegistry::registerDefaultThemes() {
     level_zero.mini_light_spacing = 3;
     level_zero.fixture_style = LightFixtureStyle::ceiling_panel;
 
-    // seamless procedural office textures
-    level_zero.wall_texture_style = ProceduralTextureStyle::yellow_wallpaper;
-    level_zero.floor_texture_style = ProceduralTextureStyle::damp_carpet;
-    level_zero.ceiling_texture_style = ProceduralTextureStyle::drop_ceiling;
+    // real image textures stored in assets/
+    level_zero.wall_texture_path = "assets/office_wall.jpg";
+    level_zero.floor_texture_path = "assets/office_floor.jpg";
+    level_zero.ceiling_texture_path = "assets/office_ceiling.jpg";
 
     // rare entity liminal tuning with pillars and elevated stepped rooms
     level_zero.rare_enemy_count = 4;
@@ -89,10 +89,10 @@ void ThemeRegistry::registerDefaultThemes() {
     parking_garage.mini_light_spacing = 4;
     parking_garage.fixture_style = LightFixtureStyle::sodium_strip;
 
-    // procedural poured concrete textures
-    parking_garage.wall_texture_style = ProceduralTextureStyle::concrete_wall;
-    parking_garage.floor_texture_style = ProceduralTextureStyle::concrete_floor;
-    parking_garage.ceiling_texture_style = ProceduralTextureStyle::concrete_ceiling;
+    // real photo-scanned concrete and asphalt textures stored in assets/
+    parking_garage.wall_texture_path = "assets/garage_wall.jpg";
+    parking_garage.floor_texture_path = "assets/garage_floor.jpg";
+    parking_garage.ceiling_texture_path = "assets/garage_ceiling.jpg";
 
     parking_garage.rare_enemy_count = 4;
     parking_garage.has_pillars = true;

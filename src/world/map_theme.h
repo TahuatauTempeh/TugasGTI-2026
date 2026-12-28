@@ -22,17 +22,6 @@ enum class PropType {
     streetlamp_post
 };
 
-// selects which seamless procedural texture set to synthesize in memory
-enum class ProceduralTextureStyle {
-    yellow_wallpaper,
-    damp_carpet,
-    drop_ceiling,
-    concrete_wall,
-    concrete_floor,
-    concrete_ceiling,
-    pool_tile
-};
-
 // data-driven recipe defining atmosphere, heights, lighting, and textures for one liminal map
 struct MapTheme {
     // zero-based map identifier
@@ -58,10 +47,10 @@ struct MapTheme {
     int mini_light_spacing;
     LightFixtureStyle fixture_style;
 
-    // procedural texture choices
-    ProceduralTextureStyle wall_texture_style;
-    ProceduralTextureStyle floor_texture_style;
-    ProceduralTextureStyle ceiling_texture_style;
+    // image texture file paths loaded from assets/
+    std::string wall_texture_path;
+    std::string floor_texture_path;
+    std::string ceiling_texture_path;
 
     // gameplay and section toggles
     int rare_enemy_count;
