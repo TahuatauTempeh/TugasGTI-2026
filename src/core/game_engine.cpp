@@ -437,7 +437,7 @@ void GameEngine::handleKeyEvent(int key, int action) {
     } else if (key == GLFW_KEY_M) {
         hud_renderer.toggleMinimap();
     } else if (key == GLFW_KEY_SPACE && !isGameplayFrozen()) {
-        fireWeapon();
+        player.jump();
     }
 }
 

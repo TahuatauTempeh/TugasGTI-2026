@@ -10,6 +10,7 @@ Player::Player()
       position_z(0.0f),
       current_floor_y(0.0f),
       vertical_velocity(0.0f),
+      is_grounded(true),
       is_falling_in_pit(false),
       yaw_angle(90.0f),
       pitch_angle(0.0f),
@@ -30,6 +31,7 @@ void Player::reset() {
     position_x = 1.5f * cell_size;
     current_floor_y = 0.0f;
     vertical_velocity = 0.0f;
+    is_grounded = true;
     is_falling_in_pit = false;
     position_y = current_floor_y + wall_height * 0.48f;
     position_z = 1.5f * cell_size;
@@ -81,6 +83,15 @@ void Player::rotateLook(float delta_yaw, float delta_pitch) {
         pitch_angle = max_pitch_angle;
     } else if (pitch_angle < -max_pitch_angle) {
         pitch_angle = -max_pitch_angle;
+    }
+}
+
+// void Player::jump()
+// └── launches the player upward when standing on solid ground
+void Player::jump() {
+    if (is_grounded && !is_falling_in_pit) {
+        vertical_velocity = 7.8f;
+        is_grounded = false;
     }
 }
 
@@ -136,8 +147,7 @@ void Player::update(const InputState &input_state, const GameMap &game_map, cons
     }
 
     // once falling into a pit hole, gravity takes over until game over
-    if (is_falling_in_pit || game_map.isPitAt(position_x, position_z)) {
-        is_falling_in_pit = true;
+    if (is_falling_in_pit) {
         vertical_velocity -= 22.0f * delta_time;
         current_floor_y += vertical_velocity * delta_time;
         position_y = current_floor_y + wall_height * 0.48f;
@@ -147,12 +157,30 @@ void Player::update(const InputState &input_state, const GameMap &game_map, cons
         return;
     }
 
-    // smoothly follow the floor height up and down ramps and elevation steps
+    // apply jump/fall gravity when airborne or smoothly follow floor ramps when grounded
     float target_floor_y = game_map.getFloorHeightAt(position_x, position_z);
-    current_floor_y += (target_floor_y - current_floor_y) * std::min(1.0f, delta_time * 14.0f);
+    bool over_pit = game_map.isPitAt(position_x, position_z);
+    if (!is_grounded) {
+        vertical_velocity -= 20.0f * delta_time;
+        current_floor_y += vertical_velocity * delta_time;
+        if (!over_pit && current_floor_y <= target_floor_y) {
+            current_floor_y = target_floor_y;
+            vertical_velocity = 0.0f;
+            is_grounded = true;
+        } else if (over_pit && current_floor_y < -0.1f) {
+            is_falling_in_pit = true;
+        }
+    } else if (over_pit) {
+        is_falling_in_pit = true;
+        is_grounded = false;
+    } else if (target_floor_y < current_floor_y - 0.15f) {
+        is_grounded = false;
+    } else {
+        current_floor_y += (target_floor_y - current_floor_y) * std::min(1.0f, delta_time * 14.0f);
+    }
     position_y = current_floor_y + wall_height * 0.48f;
 
-    if (is_moving) {
+    if (is_moving && is_grounded) {
         walk_bob_phase += delta_time * 9.5f;
         walk_bob_amount += (1.0f - walk_bob_amount) * std::min(1.0f, delta_time * 10.0f);
     } else {
@@ -194,6 +222,12 @@ void Player::takeDamage(int amount) {
 // └── returns true when player health has dropped to zero
 bool Player::isDead() const {
     return health_points <= 0;
+}
+
+// bool Player::isGrounded() const
+// └── returns true when the player is standing on a walkable floor surface
+bool Player::isGrounded() const {
+    return is_grounded;
 }
 
 // bool Player::isFallingInPit() const

@@ -53,7 +53,10 @@ void WorldRenderer::drawFloorAndCeiling(const GameMap &game_map, const TextureMa
 
     glDisable(GL_TEXTURE_2D);
 
-    // pass 3: glowing exit portal marker
+    // pass 3: translucent water surfaces drawn after all opaque geometry with depth writes off
+    drawWaterSurfaces(game_map);
+
+    // pass 4: glowing exit portal marker
     for (int cell_z = 0; cell_z < map_height; cell_z++) {
         for (int cell_x = 0; cell_x < map_width; cell_x++) {
             if (game_map.getCell(cell_x, cell_z).type == CellType::exit_portal) {
@@ -169,24 +172,6 @@ void WorldRenderer::drawFloorAndRiser(const GameMap &game_map, int cell_x, int c
     glVertex3f(min_x, y_sw, max_z);
     glEnd();
 
-    // draw translucent cyan water surface over sunken pool tiles
-    if (cell.type == CellType::water) {
-        glDisable(GL_TEXTURE_2D);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glColor4f(0.28f, 0.78f, 0.86f, 0.42f);
-        glBegin(GL_QUADS);
-        glNormal3f(0.0f, 1.0f, 0.0f);
-        glVertex3f(min_x, -0.05f, min_z);
-        glVertex3f(max_x, -0.05f, min_z);
-        glVertex3f(max_x, -0.05f, max_z);
-        glVertex3f(min_x, -0.05f, max_z);
-        glEnd();
-        glDisable(GL_BLEND);
-        glEnable(GL_TEXTURE_2D);
-        glColor3f(1.0f, 1.0f, 1.0f);
-    }
-
     // draw triangular side skirts on ramps so lower neighbors never peek underneath
     bool is_ramp = (cell.type == CellType::ramp_north || cell.type == CellType::ramp_south
         || cell.type == CellType::ramp_east || cell.type == CellType::ramp_west);
@@ -249,6 +234,45 @@ void WorldRenderer::drawFloorAndRiser(const GameMap &game_map, int cell_x, int c
     }
 }
 
+// void WorldRenderer::drawWaterSurfaces(const GameMap &game_map) const
+// └── draws all translucent water planes in one blended pass with depth writes disabled
+void WorldRenderer::drawWaterSurfaces(const GameMap &game_map) const {
+    glDisable(GL_TEXTURE_2D);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    // keep depth writes off so adjacent translucent water quads never clip or occlude each other
+    glDepthMask(GL_FALSE);
+    glColor4f(0.32f, 0.84f, 0.90f, 0.42f);
+
+    glBegin(GL_QUADS);
+    glNormal3f(0.0f, 1.0f, 0.0f);
+    for (int cell_z = 0; cell_z < map_height; cell_z++) {
+        for (int cell_x = 0; cell_x < map_width; cell_x++) {
+            MapCell cell = game_map.getCell(cell_x, cell_z);
+            if (cell.type != CellType::water) {
+                continue;
+            }
+            float min_x = static_cast<float>(cell_x) * cell_size;
+            float max_x = min_x + cell_size;
+            float min_z = static_cast<float>(cell_z) * cell_size;
+            float max_z = min_z + cell_size;
+            // place the water plane relative to the sunken pool floor
+            float water_y = cell.floor_height + 0.22f;
+
+            glVertex3f(min_x, water_y, min_z);
+            glVertex3f(max_x, water_y, min_z);
+            glVertex3f(max_x, water_y, max_z);
+            glVertex3f(min_x, water_y, max_z);
+        }
+    }
+    glEnd();
+
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+    glEnable(GL_TEXTURE_2D);
+    glColor3f(1.0f, 1.0f, 1.0f);
+}
+
 // void WorldRenderer::drawCeilingAndDrops(const GameMap &game_map, int cell_x, int cell_z) const
 // └── draws ceiling tile and seals vertical gaps where low corridors meet tall rooms
 void WorldRenderer::drawCeilingAndDrops(const GameMap &game_map, int cell_x, int cell_z) const {
@@ -309,7 +333,7 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
     // north face (facing negative z)
     if (!game_map.isWall(cell_x, cell_z - 1)) {
         MapCell neighbor = game_map.getCell(cell_x, cell_z - 1);
-        float bottom_y = (neighbor.type == CellType::water) ? -0.45f : 0.0f;
+        float bottom_y = std::min(0.0f, neighbor.floor_height - 0.1f);
         float top_y = neighbor.ceiling_height;
         glBegin(GL_QUADS);
         glNormal3f(0.0f, 0.0f, -1.0f);
@@ -327,7 +351,7 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
     // south face (facing positive z)
     if (!game_map.isWall(cell_x, cell_z + 1)) {
         MapCell neighbor = game_map.getCell(cell_x, cell_z + 1);
-        float bottom_y = (neighbor.type == CellType::water) ? -0.45f : 0.0f;
+        float bottom_y = std::min(0.0f, neighbor.floor_height - 0.1f);
         float top_y = neighbor.ceiling_height;
         glBegin(GL_QUADS);
         glNormal3f(0.0f, 0.0f, 1.0f);
@@ -345,7 +369,7 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
     // west face (facing negative x)
     if (!game_map.isWall(cell_x - 1, cell_z)) {
         MapCell neighbor = game_map.getCell(cell_x - 1, cell_z);
-        float bottom_y = (neighbor.type == CellType::water) ? -0.45f : 0.0f;
+        float bottom_y = std::min(0.0f, neighbor.floor_height - 0.1f);
         float top_y = neighbor.ceiling_height;
         glBegin(GL_QUADS);
         glNormal3f(-1.0f, 0.0f, 0.0f);
@@ -363,7 +387,7 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
     // east face (facing positive x)
     if (!game_map.isWall(cell_x + 1, cell_z)) {
         MapCell neighbor = game_map.getCell(cell_x + 1, cell_z);
-        float bottom_y = (neighbor.type == CellType::water) ? -0.45f : 0.0f;
+        float bottom_y = std::min(0.0f, neighbor.floor_height - 0.1f);
         float top_y = neighbor.ceiling_height;
         glBegin(GL_QUADS);
         glNormal3f(1.0f, 0.0f, 0.0f);

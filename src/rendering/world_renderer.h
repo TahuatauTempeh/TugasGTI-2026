@@ -11,6 +11,7 @@ private:
     // private helpers
     void drawWallFaces(const GameMap &game_map, int cell_x, int cell_z) const;
     void drawFloorAndRiser(const GameMap &game_map, int cell_x, int cell_z) const;
+    void drawWaterSurfaces(const GameMap &game_map) const;
     void drawCeilingAndDrops(const GameMap &game_map, int cell_x, int cell_z) const;
     void drawExitPortal(const GameMap &game_map, int cell_x, int cell_z) const;
 

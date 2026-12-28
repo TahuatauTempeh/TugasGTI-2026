@@ -13,8 +13,9 @@ private:
     float position_y;
     float position_z;
     float current_floor_y;
-    // falling physics when stepping into a floor pit hole
+    // vertical jump and falling physics for ledges and floor pit holes
     float vertical_velocity;
+    bool is_grounded;
     bool is_falling_in_pit;
     // horizontal and vertical facing angles in degrees
     float yaw_angle;
@@ -38,12 +39,14 @@ public:
     void setPosition(float world_x, float world_z, float floor_height);
     void setYawAngle(float new_yaw);
     void rotateLook(float delta_yaw, float delta_pitch);
+    void jump();
     void update(const InputState &input_state, const GameMap &game_map, const PropManager &prop_manager, float delta_time);
     void updateDamageFlash(float delta_time);
     void takeDamage(int amount);
 
     // getters
     bool isDead() const;
+    bool isGrounded() const;
     bool isFallingInPit() const;
     float getX() const;
     float getY() const;

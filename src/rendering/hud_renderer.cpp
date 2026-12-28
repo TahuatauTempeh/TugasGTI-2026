@@ -79,7 +79,7 @@ void HudRenderer::draw(
 
     // compact control hint along the bottom edge
     glColor4f(0.95f, 0.94f, 0.80f, 1.0f);
-    const char *control_hint = "[WASD] Move [Mouse] Aim [LMB] Shoot [F] Lantern [M] Map [ / ] Level [TAB] Cursor [R] Reset [ESC] Quit";
+    const char *control_hint = "[WASD] Move [SPACE] Jump [Mouse] Aim [LMB] Shoot [F] Lantern [M] Map [ / ] Level [TAB] Cursor [R] Reset [ESC] Quit";
     BitmapFont::drawText(12.0f * scale, 9.0f * scale, 1.25f * scale, control_hint);
 
     // center crosshair that flashes orange during muzzle flash

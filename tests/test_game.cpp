@@ -348,12 +348,46 @@ static void testPitFallGameOver() {
     std::printf("[PASS] testPitFallGameOver\n");
 }
 
+// void testPlayerJump()
+// └── verifies jumping raises the player off the floor and gravity lands cleanly
+static void testPlayerJump() {
+    std::srand(11);
+    ThemeRegistry registry;
+    GameMap game_map;
+    LightManager light_manager;
+    PropManager empty_props;
+    game_map.generate(registry.getTheme(0), light_manager, empty_props);
+    empty_props.clear();
+
+    Player player;
+    player.reset();
+    float ground_y = player.getY();
+    assert(player.isGrounded());
+
+    player.jump();
+    assert(!player.isGrounded());
+
+    InputState idle_input;
+    player.update(idle_input, game_map, empty_props, 0.05f);
+    assert(player.getY() > ground_y + 0.2f);
+    assert(!player.isGrounded());
+
+    for (int step = 0; step < 60; step++) {
+        player.update(idle_input, game_map, empty_props, 0.02f);
+    }
+    assert(player.isGrounded());
+    assert(std::fabs(player.getY() - ground_y) < 0.01f);
+
+    std::printf("[PASS] testPlayerJump\n");
+}
+
 // int main()
 // └── runs all automated logic and stress tests
 int main() {
     testMapGenerationStress();
     testGameMapQueriesAndProps();
     testPlayerMovementAndLook();
+    testPlayerJump();
     testWeaponDeltaTime();
     testRareEntitiesAndAI();
     testPitFallGameOver();

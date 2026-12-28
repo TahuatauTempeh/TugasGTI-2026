@@ -15,7 +15,8 @@ You spawn inside a randomly generated dark maze and have to survive, move around
 ## Controls
 - `W` / `A` / `S` / `D` : move forward / strafe left / backward / strafe right
 - `Mouse` : aim (horizontal and vertical look)
-- `Left Click` / `SPACE` : shoot
+- `Left Click` : shoot
+- `SPACE` : jump
 - `F` : toggle lantern on / off
 - `M` : toggle minimap on / off
 - `TAB` : toggle mouse cursor lock (left click re-locks when unlocked)

@@ -477,9 +477,10 @@ void MapGenerator::placePitHolesAndWater(
             for (int cell_z = room.origin_z + 1; cell_z < room.origin_z + room.height - 1; cell_z++) {
                 for (int cell_x = room.origin_x + 1; cell_x < room.origin_x + room.width - 1; cell_x++) {
                     if (grid[cell_z][cell_x].type == CellType::floor && grid[cell_z][cell_x].section_id < 2) {
+                        // sink water relative to the room floor so the player can always step back out
                         grid[cell_z][cell_x].type = CellType::water;
-                        grid[cell_z][cell_x].floor_height = -0.35f;
-                        grid[cell_z][cell_x].ramp_target_height = -0.35f;
+                        grid[cell_z][cell_x].floor_height -= 0.28f;
+                        grid[cell_z][cell_x].ramp_target_height = grid[cell_z][cell_x].floor_height;
                     }
                 }
             }
