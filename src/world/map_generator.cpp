@@ -621,10 +621,27 @@ void MapGenerator::placeRampsAroundElevated(std::vector<MapCell> &grid, const Ma
             const MapCell &east = grid[cellIndex(cell_x + 1, cell_z)];
             const MapCell &west = grid[cellIndex(cell_x - 1, cell_z)];
 
-            float north_h = (north.type != CellType::wall && north.type != CellType::water && north.type != CellType::pit_hole) ? north.floor_height : cell.floor_height;
-            float south_h = (south.type != CellType::wall && south.type != CellType::water && south.type != CellType::pit_hole) ? south.floor_height : cell.floor_height;
-            float east_h = (east.type != CellType::wall && east.type != CellType::water && east.type != CellType::pit_hole) ? east.floor_height : cell.floor_height;
-            float west_h = (west.type != CellType::wall && west.type != CellType::water && west.type != CellType::pit_hole) ? west.floor_height : cell.floor_height;
+            // keep ramps clear of water pool rims and pit edges
+            if (north.type == CellType::water || north.type == CellType::pit_hole
+                || south.type == CellType::water || south.type == CellType::pit_hole
+                || east.type == CellType::water || east.type == CellType::pit_hole
+                || west.type == CellType::water || west.type == CellType::pit_hole) {
+                continue;
+            }
+
+            float north_h = (north.type != CellType::wall) ? north.floor_height : cell.floor_height;
+            float south_h = (south.type != CellType::wall) ? south.floor_height : cell.floor_height;
+            float east_h = (east.type != CellType::wall) ? east.floor_height : cell.floor_height;
+            float west_h = (west.type != CellType::wall) ? west.floor_height : cell.floor_height;
+
+            // skip twisted corner transitions where two perpendicular neighbors are both higher
+            bool high_n = north_h - cell.floor_height > 0.38f;
+            bool high_s = south_h - cell.floor_height > 0.38f;
+            bool high_e = east_h - cell.floor_height > 0.38f;
+            bool high_w = west_h - cell.floor_height > 0.38f;
+            if ((high_n || high_s) && (high_e || high_w)) {
+                continue;
+            }
 
             float best_delta = 0.38f;
             CellType ramp_type = cell.type;

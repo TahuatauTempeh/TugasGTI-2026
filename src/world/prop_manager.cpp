@@ -80,6 +80,8 @@ void PropManager::drawOfficePillar(const WorldProp &prop) const {
     float half = prop.radius;
     float bottom_y = prop.pos_y;
     float top_y = prop.pos_y + prop.height;
+    // tile texture vertically on tall atrium pillars so wallpaper/tiles never stretch
+    float top_v = prop.height > wall_height * 1.4f ? prop.height / wall_height : 1.0f;
 
     // main textured shaft
     glColor3f(0.95f, 0.93f, 0.85f);
@@ -90,9 +92,9 @@ void PropManager::drawOfficePillar(const WorldProp &prop) const {
     glVertex3f(prop.pos_x - half, bottom_y, prop.pos_z - half);
     glTexCoord2f(0.5f, 0.0f);
     glVertex3f(prop.pos_x + half, bottom_y, prop.pos_z - half);
-    glTexCoord2f(0.5f, 1.0f);
+    glTexCoord2f(0.5f, top_v);
     glVertex3f(prop.pos_x + half, top_y, prop.pos_z - half);
-    glTexCoord2f(0.0f, 1.0f);
+    glTexCoord2f(0.0f, top_v);
     glVertex3f(prop.pos_x - half, top_y, prop.pos_z - half);
 
     // south face
@@ -101,9 +103,9 @@ void PropManager::drawOfficePillar(const WorldProp &prop) const {
     glVertex3f(prop.pos_x + half, bottom_y, prop.pos_z + half);
     glTexCoord2f(0.5f, 0.0f);
     glVertex3f(prop.pos_x - half, bottom_y, prop.pos_z + half);
-    glTexCoord2f(0.5f, 1.0f);
+    glTexCoord2f(0.5f, top_v);
     glVertex3f(prop.pos_x - half, top_y, prop.pos_z + half);
-    glTexCoord2f(0.0f, 1.0f);
+    glTexCoord2f(0.0f, top_v);
     glVertex3f(prop.pos_x + half, top_y, prop.pos_z + half);
 
     // west face
@@ -112,9 +114,9 @@ void PropManager::drawOfficePillar(const WorldProp &prop) const {
     glVertex3f(prop.pos_x - half, bottom_y, prop.pos_z + half);
     glTexCoord2f(0.5f, 0.0f);
     glVertex3f(prop.pos_x - half, bottom_y, prop.pos_z - half);
-    glTexCoord2f(0.5f, 1.0f);
+    glTexCoord2f(0.5f, top_v);
     glVertex3f(prop.pos_x - half, top_y, prop.pos_z - half);
-    glTexCoord2f(0.0f, 1.0f);
+    glTexCoord2f(0.0f, top_v);
     glVertex3f(prop.pos_x - half, top_y, prop.pos_z + half);
 
     // east face
@@ -123,9 +125,9 @@ void PropManager::drawOfficePillar(const WorldProp &prop) const {
     glVertex3f(prop.pos_x + half, bottom_y, prop.pos_z - half);
     glTexCoord2f(0.5f, 0.0f);
     glVertex3f(prop.pos_x + half, bottom_y, prop.pos_z + half);
-    glTexCoord2f(0.5f, 1.0f);
+    glTexCoord2f(0.5f, top_v);
     glVertex3f(prop.pos_x + half, top_y, prop.pos_z + half);
-    glTexCoord2f(0.0f, 1.0f);
+    glTexCoord2f(0.0f, top_v);
     glVertex3f(prop.pos_x + half, top_y, prop.pos_z - half);
     glEnd();
 
