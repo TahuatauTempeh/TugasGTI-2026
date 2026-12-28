@@ -191,39 +191,55 @@ void HudRenderer::drawMinimap(int viewport_width, int viewport_height, float ui_
     glVertex2f(0.0f, static_cast<float>(map_height) * cell_size);
     glEnd();
 
-    // draw walls, low floors, tall halls, elevated rooms, ramps, and exit portal
-    bool is_garage = game_map.getActiveTheme().theme_id == 1;
+    // draw walls, low floors, tall halls, elevated tiers, ramps, water, pit holes, and exit
+    int theme_id = game_map.getActiveTheme().theme_id;
+    bool is_garage = (theme_id == 1);
+    bool is_pool = (theme_id == 2);
     glBegin(GL_QUADS);
     for (int cell_z = 0; cell_z < map_height; cell_z++) {
         for (int cell_x = 0; cell_x < map_width; cell_x++) {
             float pos_x = static_cast<float>(cell_x) * cell_size;
             float pos_z = static_cast<float>(cell_z) * cell_size;
             MapCell cell = game_map.getCell(cell_x, cell_z);
-            if (cell.type == CellType::wall) {
-                if (is_garage) {
+            if (cell.type == CellType::pit_hole) {
+                glColor3f(0.02f, 0.02f, 0.03f);
+            } else if (cell.type == CellType::water) {
+                glColor3f(0.28f, 0.72f, 0.84f);
+            } else if (cell.type == CellType::exit_portal) {
+                glColor3f(0.2f, 0.95f, 0.85f);
+            } else if (cell.type == CellType::wall) {
+                if (is_pool) {
+                    glColor3f(0.76f, 0.84f, 0.86f);
+                } else if (is_garage) {
                     glColor3f(0.38f, 0.41f, 0.45f);
                 } else {
                     glColor3f(0.45f, 0.42f, 0.30f);
                 }
-            } else if (cell.type == CellType::exit_portal) {
-                glColor3f(0.2f, 0.95f, 0.85f);
             } else if (cell.type == CellType::ramp_north || cell.type == CellType::ramp_south
                 || cell.type == CellType::ramp_east || cell.type == CellType::ramp_west) {
                 glColor3f(0.86f, 0.68f, 0.22f);
+            } else if (cell.section_id >= 3) {
+                glColor3f(0.62f, 0.56f, 0.40f);
             } else if (cell.floor_height > 0.2f) {
-                if (is_garage) {
+                if (is_pool) {
+                    glColor3f(0.62f, 0.74f, 0.78f);
+                } else if (is_garage) {
                     glColor3f(0.30f, 0.33f, 0.37f);
                 } else {
                     glColor3f(0.38f, 0.36f, 0.26f);
                 }
             } else if (cell.section_id == 1) {
-                if (is_garage) {
+                if (is_pool) {
+                    glColor3f(0.50f, 0.64f, 0.68f);
+                } else if (is_garage) {
                     glColor3f(0.22f, 0.24f, 0.28f);
                 } else {
                     glColor3f(0.28f, 0.27f, 0.20f);
                 }
             } else {
-                if (is_garage) {
+                if (is_pool) {
+                    glColor3f(0.40f, 0.52f, 0.56f);
+                } else if (is_garage) {
                     glColor3f(0.16f, 0.18f, 0.21f);
                 } else {
                     glColor3f(0.20f, 0.19f, 0.15f);

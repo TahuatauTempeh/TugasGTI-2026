@@ -7,7 +7,7 @@
 GameMap::GameMap() : grid{}, active_theme{} {
     for (int cell_z = 0; cell_z < map_height; cell_z++) {
         for (int cell_x = 0; cell_x < map_width; cell_x++) {
-            grid[cell_z][cell_x] = {CellType::wall, 0.0f, wall_height, 0};
+            grid[cell_z][cell_x] = {CellType::wall, 0.0f, 0.0f, wall_height, 0};
         }
     }
 }
@@ -27,7 +27,7 @@ void GameMap::generate(const MapTheme &theme, LightManager &light_manager, PropM
 // └── returns the cell data or a solid wall cell if out of bounds
 MapCell GameMap::getCell(int cell_x, int cell_z) const {
     if (cell_x < 0 || cell_x >= map_width || cell_z < 0 || cell_z >= map_height) {
-        return {CellType::wall, 0.0f, active_theme.base_ceiling_height, 0};
+        return {CellType::wall, 0.0f, 0.0f, active_theme.base_ceiling_height, 0};
     }
     return grid[cell_z][cell_x];
 }
@@ -41,6 +41,13 @@ bool GameMap::isWall(int cell_x, int cell_z) const {
     return grid[cell_z][cell_x].type == CellType::wall;
 }
 
+// bool GameMap::isPitAt(float world_x, float world_z) const
+// └── returns true when the given world position lies inside a floor pit hole
+bool GameMap::isPitAt(float world_x, float world_z) const {
+    MapCell cell = getCell(worldToCell(world_x), worldToCell(world_z));
+    return cell.type == CellType::pit_hole;
+}
+
 // int GameMap::worldToCell(float world_coordinate) const
 // └── converts a world position to its grid index using floor rounding
 int GameMap::worldToCell(float world_coordinate) const {
@@ -48,7 +55,7 @@ int GameMap::worldToCell(float world_coordinate) const {
 }
 
 // float GameMap::getFloorHeightAt(float world_x, float world_z) const
-// └── returns exact walkable floor height, smoothly interpolating across directional ramps
+// └── returns exact walkable floor height, interpolating ramps and dropping pits to -10
 float GameMap::getFloorHeightAt(float world_x, float world_z) const {
     int cell_x = worldToCell(world_x);
     int cell_z = worldToCell(world_z);
@@ -57,23 +64,25 @@ float GameMap::getFloorHeightAt(float world_x, float world_z) const {
     if (cell.type == CellType::wall) {
         return 0.0f;
     }
+    if (cell.type == CellType::pit_hole) {
+        return -10.0f;
+    }
 
-    // normalized 0..1 offset inside the current cell
     float local_x = (world_x / cell_size) - static_cast<float>(cell_x);
     float local_z = (world_z / cell_size) - static_cast<float>(cell_z);
-    float high_y = active_theme.upper_floor_height > 0.0f ? active_theme.upper_floor_height : 1.0f;
+    float delta_h = cell.ramp_target_height - cell.floor_height;
 
     if (cell.type == CellType::ramp_north) {
-        return cell.floor_height + (1.0f - local_z) * high_y;
+        return cell.floor_height + (1.0f - local_z) * delta_h;
     }
     if (cell.type == CellType::ramp_south) {
-        return cell.floor_height + local_z * high_y;
+        return cell.floor_height + local_z * delta_h;
     }
     if (cell.type == CellType::ramp_east) {
-        return cell.floor_height + local_x * high_y;
+        return cell.floor_height + local_x * delta_h;
     }
     if (cell.type == CellType::ramp_west) {
-        return cell.floor_height + (1.0f - local_x) * high_y;
+        return cell.floor_height + (1.0f - local_x) * delta_h;
     }
 
     return cell.floor_height;
@@ -88,11 +97,27 @@ bool GameMap::canStandAt(float world_x, float world_z, float radius) const {
         && !isWall(worldToCell(world_x + radius), worldToCell(world_z + radius));
 }
 
+// bool GameMap::isSafeForEnemy(float world_x, float world_z, float radius) const
+// └── ensures enemies never spawn on or walk into solid walls or floor pit holes
+bool GameMap::isSafeForEnemy(float world_x, float world_z, float radius) const {
+    if (!canStandAt(world_x, world_z, radius)) {
+        return false;
+    }
+    return getCell(worldToCell(world_x - radius), worldToCell(world_z - radius)).type != CellType::pit_hole
+        && getCell(worldToCell(world_x + radius), worldToCell(world_z - radius)).type != CellType::pit_hole
+        && getCell(worldToCell(world_x - radius), worldToCell(world_z + radius)).type != CellType::pit_hole
+        && getCell(worldToCell(world_x + radius), worldToCell(world_z + radius)).type != CellType::pit_hole;
+}
+
 // bool GameMap::canStepTo(float current_floor_y, float world_x, float world_z, float radius) const
-// └── blocks walls and steep vertical ledges taller than max step height
+// └── blocks walls and steep ledges while allowing players to walk onto ramps and into pits
 bool GameMap::canStepTo(float current_floor_y, float world_x, float world_z, float radius) const {
     if (!canStandAt(world_x, world_z, radius)) {
         return false;
+    }
+
+    if (isPitAt(world_x, world_z)) {
+        return true;
     }
 
     float target_floor_y = getFloorHeightAt(world_x, world_z);

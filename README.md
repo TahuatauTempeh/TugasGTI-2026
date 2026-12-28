@@ -59,6 +59,9 @@ assets/
 └── garage_wall.jpg             # parking garage concrete panel texture
 └── garage_floor.jpg            # parking garage asphalt floor texture
 └── garage_ceiling.jpg          # parking garage concrete ceiling texture
+└── pool_wall.jpg               # poolrooms white ceramic wall tile texture
+└── pool_floor.jpg              # poolrooms aqua mosaic floor tile texture
+└── pool_ceiling.jpg            # poolrooms tiled plaster ceiling texture
 └── Enemy_sprite.jpeg           # stalker entity sprite texture
 Makefile                        # build script for macos and linux
 compile.txt                     # manual compile commands

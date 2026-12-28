@@ -11,7 +11,7 @@ ThemeRegistry::ThemeRegistry() {
 // private initialization helper
 
 // void ThemeRegistry::registerDefaultThemes()
-// └── registers Map 1 (Level 0: Endless Yellow Office) with its lighting and height profile
+// └── registers Map 1 (Yellow Office), Map 2 (Parking Garage), and Map 3 (Poolrooms)
 void ThemeRegistry::registerDefaultThemes() {
     themes.clear();
 
@@ -23,7 +23,6 @@ void ThemeRegistry::registerDefaultThemes() {
     level_zero.tall_ceiling_height = 4.4f;
     level_zero.upper_floor_height = 1.0f;
 
-    // warm sickly yellow-grey fog and dimmer ambient so ceiling panels pop
     level_zero.fog_color[0] = 0.11f;
     level_zero.fog_color[1] = 0.10f;
     level_zero.fog_color[2] = 0.06f;
@@ -38,7 +37,6 @@ void ThemeRegistry::registerDefaultThemes() {
     level_zero.clear_color[1] = 0.07f;
     level_zero.clear_color[2] = 0.04f;
 
-    // warm-white buzzing ceiling fluorescent panels
     level_zero.mini_light_color[0] = 1.0f;
     level_zero.mini_light_color[1] = 0.96f;
     level_zero.mini_light_color[2] = 0.72f;
@@ -46,27 +44,28 @@ void ThemeRegistry::registerDefaultThemes() {
     level_zero.mini_light_spacing = 3;
     level_zero.fixture_style = LightFixtureStyle::ceiling_panel;
 
-    // real image textures stored in assets/
     level_zero.wall_texture_path = "assets/office_wall.jpg";
     level_zero.floor_texture_path = "assets/office_floor.jpg";
     level_zero.ceiling_texture_path = "assets/office_ceiling.jpg";
 
-    // rare entity liminal tuning with pillars and elevated stepped rooms
     level_zero.rare_enemy_count = 4;
     level_zero.has_pillars = true;
     level_zero.has_stepped_levels = true;
+    level_zero.has_pit_holes = false;
+    level_zero.has_ground_elevation = true;
+    level_zero.has_water_pools = false;
+    level_zero.max_floor_tiers = 2;
 
     themes.push_back(level_zero);
 
-    // map 2: habitable parking garage
+    // map 2: habitable parking garage (multi-tier decks + broken floor pit holes)
     MapTheme parking_garage{};
     parking_garage.theme_id = 1;
     parking_garage.name = "HABITABLE PARKING GARAGE";
     parking_garage.base_ceiling_height = 3.2f;
     parking_garage.tall_ceiling_height = 4.8f;
-    parking_garage.upper_floor_height = 1.4f;
+    parking_garage.upper_floor_height = 1.25f;
 
-    // cold concrete fog and dark shadowy ambience
     parking_garage.fog_color[0] = 0.07f;
     parking_garage.fog_color[1] = 0.08f;
     parking_garage.fog_color[2] = 0.09f;
@@ -81,7 +80,6 @@ void ThemeRegistry::registerDefaultThemes() {
     parking_garage.clear_color[1] = 0.06f;
     parking_garage.clear_color[2] = 0.07f;
 
-    // warm amber hanging sodium-vapor strip lights
     parking_garage.mini_light_color[0] = 1.0f;
     parking_garage.mini_light_color[1] = 0.72f;
     parking_garage.mini_light_color[2] = 0.34f;
@@ -89,7 +87,6 @@ void ThemeRegistry::registerDefaultThemes() {
     parking_garage.mini_light_spacing = 4;
     parking_garage.fixture_style = LightFixtureStyle::sodium_strip;
 
-    // real photo-scanned concrete and asphalt textures stored in assets/
     parking_garage.wall_texture_path = "assets/garage_wall.jpg";
     parking_garage.floor_texture_path = "assets/garage_floor.jpg";
     parking_garage.ceiling_texture_path = "assets/garage_ceiling.jpg";
@@ -97,8 +94,55 @@ void ThemeRegistry::registerDefaultThemes() {
     parking_garage.rare_enemy_count = 4;
     parking_garage.has_pillars = true;
     parking_garage.has_stepped_levels = true;
+    parking_garage.has_pit_holes = true;
+    parking_garage.has_ground_elevation = true;
+    parking_garage.has_water_pools = false;
+    parking_garage.max_floor_tiers = 3;
 
     themes.push_back(parking_garage);
+
+    // map 3: the poolrooms (bright cyan fog, sunken pools, multi-tiers, and deep pit drains)
+    MapTheme poolrooms{};
+    poolrooms.theme_id = 2;
+    poolrooms.name = "THE POOLROOMS";
+    poolrooms.base_ceiling_height = 3.8f;
+    poolrooms.tall_ceiling_height = 5.4f;
+    poolrooms.upper_floor_height = 1.15f;
+
+    poolrooms.fog_color[0] = 0.50f;
+    poolrooms.fog_color[1] = 0.66f;
+    poolrooms.fog_color[2] = 0.70f;
+    poolrooms.fog_start = 6.0f;
+    poolrooms.fog_end = 28.0f;
+
+    poolrooms.ambient_color[0] = 0.44f;
+    poolrooms.ambient_color[1] = 0.52f;
+    poolrooms.ambient_color[2] = 0.55f;
+
+    poolrooms.clear_color[0] = 0.42f;
+    poolrooms.clear_color[1] = 0.58f;
+    poolrooms.clear_color[2] = 0.62f;
+
+    poolrooms.mini_light_color[0] = 0.88f;
+    poolrooms.mini_light_color[1] = 0.98f;
+    poolrooms.mini_light_color[2] = 1.0f;
+    poolrooms.mini_light_range = 14.0f;
+    poolrooms.mini_light_spacing = 4;
+    poolrooms.fixture_style = LightFixtureStyle::ceiling_panel;
+
+    poolrooms.wall_texture_path = "assets/pool_wall.jpg";
+    poolrooms.floor_texture_path = "assets/pool_floor.jpg";
+    poolrooms.ceiling_texture_path = "assets/pool_ceiling.jpg";
+
+    poolrooms.rare_enemy_count = 2;
+    poolrooms.has_pillars = true;
+    poolrooms.has_stepped_levels = true;
+    poolrooms.has_pit_holes = true;
+    poolrooms.has_ground_elevation = true;
+    poolrooms.has_water_pools = true;
+    poolrooms.max_floor_tiers = 3;
+
+    themes.push_back(poolrooms);
 }
 
 // query methods

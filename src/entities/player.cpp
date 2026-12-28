@@ -9,6 +9,8 @@ Player::Player()
       position_y(0.0f),
       position_z(0.0f),
       current_floor_y(0.0f),
+      vertical_velocity(0.0f),
+      is_falling_in_pit(false),
       yaw_angle(90.0f),
       pitch_angle(0.0f),
       health_points(player_max_health),
@@ -27,6 +29,8 @@ void Player::reset() {
     // spawn inside the guaranteed open corner room
     position_x = 1.5f * cell_size;
     current_floor_y = 0.0f;
+    vertical_velocity = 0.0f;
+    is_falling_in_pit = false;
     position_y = current_floor_y + wall_height * 0.48f;
     position_z = 1.5f * cell_size;
     yaw_angle = 90.0f;
@@ -131,7 +135,19 @@ void Player::update(const InputState &input_state, const GameMap &game_map, cons
         position_z = candidate_z;
     }
 
-    // smoothly follow the floor height up and down ramps
+    // once falling into a pit hole, gravity takes over until game over
+    if (is_falling_in_pit || game_map.isPitAt(position_x, position_z)) {
+        is_falling_in_pit = true;
+        vertical_velocity -= 22.0f * delta_time;
+        current_floor_y += vertical_velocity * delta_time;
+        position_y = current_floor_y + wall_height * 0.48f;
+        if (current_floor_y < -4.2f) {
+            takeDamage(max_health_points);
+        }
+        return;
+    }
+
+    // smoothly follow the floor height up and down ramps and elevation steps
     float target_floor_y = game_map.getFloorHeightAt(position_x, position_z);
     current_floor_y += (target_floor_y - current_floor_y) * std::min(1.0f, delta_time * 14.0f);
     position_y = current_floor_y + wall_height * 0.48f;
@@ -178,6 +194,12 @@ void Player::takeDamage(int amount) {
 // └── returns true when player health has dropped to zero
 bool Player::isDead() const {
     return health_points <= 0;
+}
+
+// bool Player::isFallingInPit() const
+// └── returns true while the player is falling down a floor pit hole
+bool Player::isFallingInPit() const {
+    return is_falling_in_pit;
 }
 
 // float Player::getX() const

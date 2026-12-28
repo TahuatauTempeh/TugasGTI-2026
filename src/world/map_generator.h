@@ -33,6 +33,7 @@ private:
     // private section decoration helpers
     void applyRoomSections(MapCell grid[map_height][map_width], const std::vector<RoomBounds> &rooms, const MapTheme &theme, PropManager &prop_manager) const;
     void placeRampsAroundElevated(MapCell grid[map_height][map_width], const MapTheme &theme) const;
+    void placePitHolesAndWater(MapCell grid[map_height][map_width], const std::vector<RoomBounds> &rooms, const MapTheme &theme) const;
     void placeMiniLights(const MapCell grid[map_height][map_width], const std::vector<RoomBounds> &rooms, const MapTheme &theme, LightManager &light_manager) const;
     void placeExitPortal(MapCell grid[map_height][map_width]) const;
 

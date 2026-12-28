@@ -48,11 +48,12 @@ static void testMapGenerationStress() {
             assert(!game_map.isWall(1, 2));
             assert(!game_map.isWall(2, 2));
 
-            // must place mini lights and a single exit portal
+            // must place mini lights, a single exit portal, and pit holes when enabled
             assert(light_manager.getLightCount() > 0);
             int exit_count = 0;
+            int pit_count = 0;
 
-            // bfs from spawn must reach every open tile in the map
+            // bfs from spawn must reach every safe non-pit walkable tile in the map
             bool visited[map_height][map_width] = {};
             std::queue<std::pair<int, int>> queue;
             queue.push({1, 1});
@@ -71,7 +72,8 @@ static void testMapGenerationStress() {
                     if (next_x < 0 || next_x >= map_width || next_z < 0 || next_z >= map_height) {
                         continue;
                     }
-                    if (game_map.isWall(next_x, next_z) || visited[next_z][next_x]) {
+                    CellType next_type = game_map.getCell(next_x, next_z).type;
+                    if (next_type == CellType::wall || next_type == CellType::pit_hole || visited[next_z][next_x]) {
                         continue;
                     }
                     visited[next_z][next_x] = true;
@@ -80,12 +82,14 @@ static void testMapGenerationStress() {
                 }
             }
 
-            int total_open_count = 0;
+            int total_safe_count = 0;
             for (int cell_z = 0; cell_z < map_height; cell_z++) {
                 for (int cell_x = 0; cell_x < map_width; cell_x++) {
                     MapCell cell = game_map.getCell(cell_x, cell_z);
-                    if (cell.type != CellType::wall) {
-                        total_open_count++;
+                    if (cell.type == CellType::pit_hole) {
+                        pit_count++;
+                    } else if (cell.type != CellType::wall) {
+                        total_safe_count++;
                     }
                     if (cell.type == CellType::exit_portal) {
                         exit_count++;
@@ -93,8 +97,11 @@ static void testMapGenerationStress() {
                 }
             }
 
-            assert(reachable_count == total_open_count);
+            assert(reachable_count == total_safe_count);
             assert(exit_count == 1);
+            if (theme.has_pit_holes) {
+                assert(pit_count > 0);
+            }
         }
     }
 
@@ -300,6 +307,47 @@ static void testRareEntitiesAndAI() {
     std::printf("[PASS] testRareEntitiesAndAI\n");
 }
 
+// void testPitFallGameOver()
+// └── verifies stepping into a pit hole triggers gravity fall and kills the player
+static void testPitFallGameOver() {
+    std::srand(55);
+    ThemeRegistry registry;
+    const MapTheme &garage = registry.getTheme(1);
+    GameMap game_map;
+    LightManager light_manager;
+    PropManager prop_manager;
+    game_map.generate(garage, light_manager, prop_manager);
+
+    // locate any generated pit hole cell
+    float pit_x = -1.0f;
+    float pit_z = -1.0f;
+    for (int cell_z = 1; cell_z < map_height - 1 && pit_x < 0.0f; cell_z++) {
+        for (int cell_x = 1; cell_x < map_width - 1 && pit_x < 0.0f; cell_x++) {
+            if (game_map.getCell(cell_x, cell_z).type == CellType::pit_hole) {
+                pit_x = (static_cast<float>(cell_x) + 0.5f) * cell_size;
+                pit_z = (static_cast<float>(cell_z) + 0.5f) * cell_size;
+            }
+        }
+    }
+    assert(pit_x > 0.0f);
+    assert(game_map.isPitAt(pit_x, pit_z));
+    assert(!game_map.isSafeForEnemy(pit_x, pit_z, enemy_collision_radius));
+
+    Player player;
+    player.reset();
+    player.setPosition(pit_x, pit_z, 0.0f);
+    InputState idle_input;
+    PropManager empty_props;
+
+    for (int step = 0; step < 60; step++) {
+        player.update(idle_input, game_map, empty_props, 0.02f);
+    }
+    assert(player.isFallingInPit());
+    assert(player.isDead());
+
+    std::printf("[PASS] testPitFallGameOver\n");
+}
+
 // int main()
 // └── runs all automated logic and stress tests
 int main() {
@@ -308,6 +356,7 @@ int main() {
     testPlayerMovementAndLook();
     testWeaponDeltaTime();
     testRareEntitiesAndAI();
+    testPitFallGameOver();
     std::printf("ALL TESTS PASSED\n");
     return 0;
 }

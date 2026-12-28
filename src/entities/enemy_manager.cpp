@@ -46,8 +46,8 @@ void EnemyManager::spawnEnemies(
         float world_x = (static_cast<float>(cell_x) + 0.5f) * cell_size;
         float world_z = (static_cast<float>(cell_z) + 0.5f) * cell_size;
 
-        // guarantee enough clearance so sprites never clip into walls or pillars
-        if (!game_map.canStandAt(world_x, world_z, enemy_collision_radius)
+        // guarantee enough clearance so sprites never clip into walls, pit holes, or pillars
+        if (!game_map.isSafeForEnemy(world_x, world_z, enemy_collision_radius)
             || prop_manager.isBlockedByProp(world_x, world_z, enemy_collision_radius)) {
             continue;
         }

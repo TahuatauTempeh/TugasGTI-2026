@@ -13,6 +13,9 @@ private:
     float position_y;
     float position_z;
     float current_floor_y;
+    // falling physics when stepping into a floor pit hole
+    float vertical_velocity;
+    bool is_falling_in_pit;
     // horizontal and vertical facing angles in degrees
     float yaw_angle;
     float pitch_angle;
@@ -41,6 +44,7 @@ public:
 
     // getters
     bool isDead() const;
+    bool isFallingInPit() const;
     float getX() const;
     float getY() const;
     float getZ() const;

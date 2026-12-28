@@ -106,16 +106,18 @@ void Enemy::update(const GameMap &game_map, const PropManager &prop_manager, Pla
     float step_x = (delta_x / distance) * step_distance;
     float step_z = (delta_z / distance) * step_distance;
 
-    // slide along x axis respecting walls, steep ledges, and solid props
+    // slide along x axis respecting walls, pit holes, steep ledges, and solid props
     float candidate_x = position_x + step_x;
-    if (game_map.canStepTo(floor_y, candidate_x, position_z, enemy_collision_radius)
+    if (game_map.isSafeForEnemy(candidate_x, position_z, enemy_collision_radius)
+        && game_map.canStepTo(floor_y, candidate_x, position_z, enemy_collision_radius)
         && !prop_manager.isBlockedByProp(candidate_x, position_z, enemy_collision_radius)) {
         position_x = candidate_x;
     }
 
-    // slide along z axis respecting walls, steep ledges, and solid props
+    // slide along z axis respecting walls, pit holes, steep ledges, and solid props
     float candidate_z = position_z + step_z;
-    if (game_map.canStepTo(floor_y, position_x, candidate_z, enemy_collision_radius)
+    if (game_map.isSafeForEnemy(position_x, candidate_z, enemy_collision_radius)
+        && game_map.canStepTo(floor_y, position_x, candidate_z, enemy_collision_radius)
         && !prop_manager.isBlockedByProp(position_x, candidate_z, enemy_collision_radius)) {
         position_z = candidate_z;
     }
@@ -133,13 +135,15 @@ void Enemy::applySeparation(const GameMap &game_map, const PropManager &prop_man
     }
 
     float candidate_x = position_x + offset_x;
-    if (game_map.canStepTo(floor_y, candidate_x, position_z, enemy_collision_radius)
+    if (game_map.isSafeForEnemy(candidate_x, position_z, enemy_collision_radius)
+        && game_map.canStepTo(floor_y, candidate_x, position_z, enemy_collision_radius)
         && !prop_manager.isBlockedByProp(candidate_x, position_z, enemy_collision_radius)) {
         position_x = candidate_x;
     }
 
     float candidate_z = position_z + offset_z;
-    if (game_map.canStepTo(floor_y, position_x, candidate_z, enemy_collision_radius)
+    if (game_map.isSafeForEnemy(position_x, candidate_z, enemy_collision_radius)
+        && game_map.canStepTo(floor_y, position_x, candidate_z, enemy_collision_radius)
         && !prop_manager.isBlockedByProp(position_x, candidate_z, enemy_collision_radius)) {
         position_z = candidate_z;
     }

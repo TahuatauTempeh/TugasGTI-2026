@@ -84,7 +84,7 @@ void WorldRenderer::drawMaze(const GameMap &game_map, const TextureManager &text
 // private helpers
 
 // void WorldRenderer::drawFloorAndRiser(const GameMap &game_map, int cell_x, int cell_z) const
-// └── draws a flat floor tile or sloped ramp plus vertical risers beside lower neighbors
+// └── draws floors, sloped ramps, pit shafts, sunken water pools, and step risers
 void WorldRenderer::drawFloorAndRiser(const GameMap &game_map, int cell_x, int cell_z) const {
     MapCell cell = game_map.getCell(cell_x, cell_z);
     float min_x = static_cast<float>(cell_x) * cell_size;
@@ -92,31 +92,67 @@ void WorldRenderer::drawFloorAndRiser(const GameMap &game_map, int cell_x, int c
     float min_z = static_cast<float>(cell_z) * cell_size;
     float max_z = min_z + cell_size;
 
-    float high_y = game_map.getActiveTheme().upper_floor_height > 0.0f
-        ? game_map.getActiveTheme().upper_floor_height
-        : 1.0f;
+    // draw a deep dark shaft for deadly floor pit holes instead of a walkable floor
+    if (cell.type == CellType::pit_hole) {
+        float pit_bottom = -10.0f;
+        glDisable(GL_TEXTURE_2D);
+        glColor3f(0.03f, 0.03f, 0.04f);
 
-    // determine corner heights for flat floors vs directional ramps
+        auto drawPitWall = [&](int nx, int nz, float ax, float az, float bx, float bz) {
+            MapCell neighbor = game_map.getCell(nx, nz);
+            if (neighbor.type == CellType::pit_hole) {
+                return;
+            }
+            float rim_y = (neighbor.type == CellType::wall) ? 0.0f : neighbor.floor_height;
+            glBegin(GL_QUADS);
+            glVertex3f(ax, pit_bottom, az);
+            glVertex3f(bx, pit_bottom, bz);
+            glVertex3f(bx, rim_y, bz);
+            glVertex3f(ax, rim_y, az);
+            glEnd();
+
+            // subtle dark warning rim along the top lip of the hole
+            glColor3f(0.28f, 0.22f, 0.14f);
+            glBegin(GL_QUADS);
+            glVertex3f(ax, rim_y - 0.08f, az);
+            glVertex3f(bx, rim_y - 0.08f, bz);
+            glVertex3f(bx, rim_y, bz);
+            glVertex3f(ax, rim_y, az);
+            glEnd();
+            glColor3f(0.03f, 0.03f, 0.04f);
+        };
+
+        drawPitWall(cell_x, cell_z - 1, min_x, min_z, max_x, min_z);
+        drawPitWall(cell_x, cell_z + 1, max_x, max_z, min_x, max_z);
+        drawPitWall(cell_x - 1, cell_z, min_x, max_z, min_x, min_z);
+        drawPitWall(cell_x + 1, cell_z, max_x, min_z, max_x, max_z);
+
+        glEnable(GL_TEXTURE_2D);
+        glColor3f(1.0f, 1.0f, 1.0f);
+        return;
+    }
+
+    float delta_h = cell.ramp_target_height - cell.floor_height;
     float y_nw = cell.floor_height;
     float y_ne = cell.floor_height;
     float y_se = cell.floor_height;
     float y_sw = cell.floor_height;
 
     if (cell.type == CellType::ramp_north) {
-        y_nw += high_y;
-        y_ne += high_y;
+        y_nw += delta_h;
+        y_ne += delta_h;
         glNormal3f(0.0f, 0.92f, 0.38f);
     } else if (cell.type == CellType::ramp_south) {
-        y_sw += high_y;
-        y_se += high_y;
+        y_sw += delta_h;
+        y_se += delta_h;
         glNormal3f(0.0f, 0.92f, -0.38f);
     } else if (cell.type == CellType::ramp_east) {
-        y_ne += high_y;
-        y_se += high_y;
+        y_ne += delta_h;
+        y_se += delta_h;
         glNormal3f(-0.38f, 0.92f, 0.0f);
     } else if (cell.type == CellType::ramp_west) {
-        y_nw += high_y;
-        y_sw += high_y;
+        y_nw += delta_h;
+        y_sw += delta_h;
         glNormal3f(0.38f, 0.92f, 0.0f);
     } else {
         glNormal3f(0.0f, 1.0f, 0.0f);
@@ -133,28 +169,46 @@ void WorldRenderer::drawFloorAndRiser(const GameMap &game_map, int cell_x, int c
     glVertex3f(min_x, y_sw, max_z);
     glEnd();
 
+    // draw translucent cyan water surface over sunken pool tiles
+    if (cell.type == CellType::water) {
+        glDisable(GL_TEXTURE_2D);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(0.28f, 0.78f, 0.86f, 0.42f);
+        glBegin(GL_QUADS);
+        glNormal3f(0.0f, 1.0f, 0.0f);
+        glVertex3f(min_x, -0.05f, min_z);
+        glVertex3f(max_x, -0.05f, min_z);
+        glVertex3f(max_x, -0.05f, max_z);
+        glVertex3f(min_x, -0.05f, max_z);
+        glEnd();
+        glDisable(GL_BLEND);
+        glEnable(GL_TEXTURE_2D);
+        glColor3f(1.0f, 1.0f, 1.0f);
+    }
+
     // draw triangular side skirts on ramps so lower neighbors never peek underneath
     bool is_ramp = (cell.type == CellType::ramp_north || cell.type == CellType::ramp_south
         || cell.type == CellType::ramp_east || cell.type == CellType::ramp_west);
     if (is_ramp) {
-        if (!game_map.isWall(cell_x - 1, cell_z) && game_map.getCell(cell_x - 1, cell_z).floor_height < 0.05f) {
+        if (!game_map.isWall(cell_x - 1, cell_z) && game_map.getCell(cell_x - 1, cell_z).floor_height < cell.floor_height + 0.05f) {
             glBegin(GL_TRIANGLES);
             glNormal3f(-1.0f, 0.0f, 0.0f);
             glTexCoord2f(0.0f, 0.0f);
-            glVertex3f(min_x, 0.0f, min_z);
+            glVertex3f(min_x, cell.floor_height, min_z);
             glTexCoord2f(1.0f, 0.0f);
-            glVertex3f(min_x, 0.0f, max_z);
+            glVertex3f(min_x, cell.floor_height, max_z);
             glTexCoord2f(0.5f, 0.5f);
             glVertex3f(min_x, std::max(y_nw, y_sw), y_nw > y_sw ? min_z : max_z);
             glEnd();
         }
-        if (!game_map.isWall(cell_x + 1, cell_z) && game_map.getCell(cell_x + 1, cell_z).floor_height < 0.05f) {
+        if (!game_map.isWall(cell_x + 1, cell_z) && game_map.getCell(cell_x + 1, cell_z).floor_height < cell.floor_height + 0.05f) {
             glBegin(GL_TRIANGLES);
             glNormal3f(1.0f, 0.0f, 0.0f);
             glTexCoord2f(0.0f, 0.0f);
-            glVertex3f(max_x, 0.0f, max_z);
+            glVertex3f(max_x, cell.floor_height, max_z);
             glTexCoord2f(1.0f, 0.0f);
-            glVertex3f(max_x, 0.0f, min_z);
+            glVertex3f(max_x, cell.floor_height, min_z);
             glTexCoord2f(0.5f, 0.5f);
             glVertex3f(max_x, std::max(y_ne, y_se), y_ne > y_se ? min_z : max_z);
             glEnd();
@@ -162,13 +216,14 @@ void WorldRenderer::drawFloorAndRiser(const GameMap &game_map, int cell_x, int c
     }
 
     // draw vertical step risers where an elevated cell borders a lower open tile
-    if (cell.floor_height > 0.05f) {
+    if (cell.floor_height > -0.3f) {
         auto drawRiser = [&](int nx, int nz, float ax, float az, float bx, float bz, float norm_x, float norm_z) {
             if (game_map.isWall(nx, nz)) {
                 return;
             }
             MapCell neighbor = game_map.getCell(nx, nz);
-            if (neighbor.type == CellType::ramp_north || neighbor.type == CellType::ramp_south
+            if (neighbor.type == CellType::pit_hole
+                || neighbor.type == CellType::ramp_north || neighbor.type == CellType::ramp_south
                 || neighbor.type == CellType::ramp_east || neighbor.type == CellType::ramp_west) {
                 return;
             }
@@ -253,13 +308,15 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
 
     // north face (facing negative z)
     if (!game_map.isWall(cell_x, cell_z - 1)) {
-        float top_y = game_map.getCell(cell_x, cell_z - 1).ceiling_height;
+        MapCell neighbor = game_map.getCell(cell_x, cell_z - 1);
+        float bottom_y = (neighbor.type == CellType::water) ? -0.45f : 0.0f;
+        float top_y = neighbor.ceiling_height;
         glBegin(GL_QUADS);
         glNormal3f(0.0f, 0.0f, -1.0f);
         glTexCoord2f(0.0f, 0.0f);
-        glVertex3f(min_x, 0.0f, min_z);
+        glVertex3f(min_x, bottom_y, min_z);
         glTexCoord2f(1.0f, 0.0f);
-        glVertex3f(max_x, 0.0f, min_z);
+        glVertex3f(max_x, bottom_y, min_z);
         glTexCoord2f(1.0f, 1.0f);
         glVertex3f(max_x, top_y, min_z);
         glTexCoord2f(0.0f, 1.0f);
@@ -269,13 +326,15 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
 
     // south face (facing positive z)
     if (!game_map.isWall(cell_x, cell_z + 1)) {
-        float top_y = game_map.getCell(cell_x, cell_z + 1).ceiling_height;
+        MapCell neighbor = game_map.getCell(cell_x, cell_z + 1);
+        float bottom_y = (neighbor.type == CellType::water) ? -0.45f : 0.0f;
+        float top_y = neighbor.ceiling_height;
         glBegin(GL_QUADS);
         glNormal3f(0.0f, 0.0f, 1.0f);
         glTexCoord2f(0.0f, 0.0f);
-        glVertex3f(max_x, 0.0f, max_z);
+        glVertex3f(max_x, bottom_y, max_z);
         glTexCoord2f(1.0f, 0.0f);
-        glVertex3f(min_x, 0.0f, max_z);
+        glVertex3f(min_x, bottom_y, max_z);
         glTexCoord2f(1.0f, 1.0f);
         glVertex3f(min_x, top_y, max_z);
         glTexCoord2f(0.0f, 1.0f);
@@ -285,13 +344,15 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
 
     // west face (facing negative x)
     if (!game_map.isWall(cell_x - 1, cell_z)) {
-        float top_y = game_map.getCell(cell_x - 1, cell_z).ceiling_height;
+        MapCell neighbor = game_map.getCell(cell_x - 1, cell_z);
+        float bottom_y = (neighbor.type == CellType::water) ? -0.45f : 0.0f;
+        float top_y = neighbor.ceiling_height;
         glBegin(GL_QUADS);
         glNormal3f(-1.0f, 0.0f, 0.0f);
         glTexCoord2f(0.0f, 0.0f);
-        glVertex3f(min_x, 0.0f, max_z);
+        glVertex3f(min_x, bottom_y, max_z);
         glTexCoord2f(1.0f, 0.0f);
-        glVertex3f(min_x, 0.0f, min_z);
+        glVertex3f(min_x, bottom_y, min_z);
         glTexCoord2f(1.0f, 1.0f);
         glVertex3f(min_x, top_y, min_z);
         glTexCoord2f(0.0f, 1.0f);
@@ -301,13 +362,15 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
 
     // east face (facing positive x)
     if (!game_map.isWall(cell_x + 1, cell_z)) {
-        float top_y = game_map.getCell(cell_x + 1, cell_z).ceiling_height;
+        MapCell neighbor = game_map.getCell(cell_x + 1, cell_z);
+        float bottom_y = (neighbor.type == CellType::water) ? -0.45f : 0.0f;
+        float top_y = neighbor.ceiling_height;
         glBegin(GL_QUADS);
         glNormal3f(1.0f, 0.0f, 0.0f);
         glTexCoord2f(0.0f, 0.0f);
-        glVertex3f(max_x, 0.0f, min_z);
+        glVertex3f(max_x, bottom_y, min_z);
         glTexCoord2f(1.0f, 0.0f);
-        glVertex3f(max_x, 0.0f, max_z);
+        glVertex3f(max_x, bottom_y, max_z);
         glTexCoord2f(1.0f, 1.0f);
         glVertex3f(max_x, top_y, max_z);
         glTexCoord2f(0.0f, 1.0f);

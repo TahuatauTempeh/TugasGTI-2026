@@ -56,4 +56,8 @@ struct MapTheme {
     int rare_enemy_count;
     bool has_pillars;
     bool has_stepped_levels;
+    bool has_pit_holes;
+    bool has_ground_elevation;
+    bool has_water_pools;
+    int max_floor_tiers;
 };

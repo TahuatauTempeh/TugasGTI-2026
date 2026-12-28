@@ -9,17 +9,20 @@ enum class CellType {
     ramp_east,
     ramp_west,
     water,
+    pit_hole,
     exit_portal
 };
 
-// stores type, floor/ceiling heights, and section id for one map tile
+// stores type, floor/ramp/ceiling heights, and section id for one map tile
 struct MapCell {
-    // cell category (solid wall, walkable floor, directional ramp, water, or exit)
+    // cell category (wall, floor, directional ramp, water, pit hole, or exit)
     CellType type;
-    // world-space height of the walkable floor surface
+    // world-space height of the walkable floor surface (low end for ramps)
     float floor_height;
+    // high end height for directional ramps (matches floor_height on flat tiles)
+    float ramp_target_height;
     // world-space height of the ceiling surface above this tile
     float ceiling_height;
-    // logical section index assigned by the map generator (0 = corridor, 1 = tall hall, 2 = elevated)
+    // logical section index (0 = corridor, 1 = tall hall, 2 = tier-2 elevated, 3 = tier-3 upper deck)
     int section_id;
 };
