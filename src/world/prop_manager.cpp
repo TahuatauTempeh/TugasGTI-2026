@@ -1,5 +1,6 @@
 #include "world/prop_manager.h"
 
+#include "entities/player.h"
 #include "rendering/primitive_mesh.h"
 
 // management methods
@@ -46,13 +47,21 @@ const std::vector<WorldProp> &PropManager::getProps() const {
 
 // rendering method
 
-// void PropManager::drawAll(GLuint wall_texture) const
-// └── renders every placed prop using its corresponding mesh helper
-void PropManager::drawAll(GLuint wall_texture) const {
+// void PropManager::drawAll(GLuint wall_texture, const Player &player) const
+// └── renders distance-culled props near the player for smooth 10x map framerates
+void PropManager::drawAll(GLuint wall_texture, const Player &player) const {
+    float max_dist = static_cast<float>(render_view_radius_cells) * cell_size;
+    float max_dist_sq = max_dist * max_dist;
+
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, wall_texture);
 
     for (const WorldProp &prop : props) {
+        float delta_x = prop.pos_x - player.getX();
+        float delta_z = prop.pos_z - player.getZ();
+        if (delta_x * delta_x + delta_z * delta_z > max_dist_sq) {
+            continue;
+        }
         if (prop.type == PropType::office_pillar) {
             drawOfficePillar(prop);
         } else if (prop.type == PropType::garage_pillar) {

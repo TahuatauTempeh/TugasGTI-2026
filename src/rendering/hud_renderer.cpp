@@ -167,17 +167,27 @@ void HudRenderer::draw(
 // private helpers
 
 // void HudRenderer::drawMinimap(...) const
-// └── draws a compact top-down map with walls, living enemies, and player arrow
+// └── draws a player-centered local radar showing walls, multi-floor elevation, atriums, and enemies
 void HudRenderer::drawMinimap(int viewport_width, int viewport_height, float ui_scale, const GameMap &game_map, const Player &player, const EnemyManager &enemy_manager) const {
     int minimap_size = static_cast<int>(160.0f * ui_scale);
     int margin = static_cast<int>(10.0f * ui_scale);
     int origin_x = viewport_width - minimap_size - margin;
     int origin_y = viewport_height - minimap_size - margin;
 
+    const int radar_radius_cells = 24;
+    float radar_half_world = static_cast<float>(radar_radius_cells) * cell_size;
+
     glViewport(origin_x, origin_y, minimap_size, minimap_size);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    glOrtho(0.0, static_cast<double>(map_width) * cell_size, static_cast<double>(map_height) * cell_size, 0.0, -1.0, 1.0);
+    glOrtho(
+        static_cast<double>(player.getX() - radar_half_world),
+        static_cast<double>(player.getX() + radar_half_world),
+        static_cast<double>(player.getZ() + radar_half_world),
+        static_cast<double>(player.getZ() - radar_half_world),
+        -1.0,
+        1.0
+    );
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
@@ -185,22 +195,31 @@ void HudRenderer::drawMinimap(int viewport_width, int viewport_height, float ui_
     // semi-transparent dark backdrop
     glColor4f(0.1f, 0.1f, 0.08f, 0.85f);
     glBegin(GL_QUADS);
-    glVertex2f(0.0f, 0.0f);
-    glVertex2f(static_cast<float>(map_width) * cell_size, 0.0f);
-    glVertex2f(static_cast<float>(map_width) * cell_size, static_cast<float>(map_height) * cell_size);
-    glVertex2f(0.0f, static_cast<float>(map_height) * cell_size);
+    glVertex2f(player.getX() - radar_half_world, player.getZ() - radar_half_world);
+    glVertex2f(player.getX() + radar_half_world, player.getZ() - radar_half_world);
+    glVertex2f(player.getX() + radar_half_world, player.getZ() + radar_half_world);
+    glVertex2f(player.getX() - radar_half_world, player.getZ() + radar_half_world);
     glEnd();
 
-    // draw walls, low floors, tall halls, elevated tiers, ramps, water, pit holes, and exit
+    int center_cell_x = game_map.worldToCell(player.getX());
+    int center_cell_z = game_map.worldToCell(player.getZ());
+    int min_x = std::max(0, center_cell_x - radar_radius_cells - 1);
+    int max_x = std::min(map_width - 1, center_cell_x + radar_radius_cells + 1);
+    int min_z = std::max(0, center_cell_z - radar_radius_cells - 1);
+    int max_z = std::min(map_height - 1, center_cell_z + radar_radius_cells + 1);
+
+    // draw local cells shaded by floor_level and highlighting open multi-story atriums
     int theme_id = game_map.getActiveTheme().theme_id;
     bool is_garage = (theme_id == 1);
     bool is_pool = (theme_id == 2);
     glBegin(GL_QUADS);
-    for (int cell_z = 0; cell_z < map_height; cell_z++) {
-        for (int cell_x = 0; cell_x < map_width; cell_x++) {
+    for (int cell_z = min_z; cell_z <= max_z; cell_z++) {
+        for (int cell_x = min_x; cell_x <= max_x; cell_x++) {
             float pos_x = static_cast<float>(cell_x) * cell_size;
             float pos_z = static_cast<float>(cell_z) * cell_size;
             MapCell cell = game_map.getCell(cell_x, cell_z);
+            float level_boost = static_cast<float>(std::max(0, cell.floor_level - 1)) * 0.045f;
+
             if (cell.type == CellType::pit_hole) {
                 glColor3f(0.02f, 0.02f, 0.03f);
             } else if (cell.type == CellType::water) {
@@ -218,23 +237,20 @@ void HudRenderer::drawMinimap(int viewport_width, int viewport_height, float ui_
             } else if (cell.type == CellType::ramp_north || cell.type == CellType::ramp_south
                 || cell.type == CellType::ramp_east || cell.type == CellType::ramp_west) {
                 glColor3f(0.86f, 0.68f, 0.22f);
-            } else if (cell.section_id >= 3) {
-                glColor3f(0.62f, 0.56f, 0.40f);
-            } else if (cell.floor_height > 0.2f) {
+            } else if (cell.visible_upper_floors >= 2) {
+                // subtle cool highlight for open multi-story atriums and atrium hallways
+                glColor3f(
+                    std::min(1.0f, 0.44f + level_boost),
+                    std::min(1.0f, 0.50f + level_boost),
+                    std::min(1.0f, 0.62f + level_boost)
+                );
+            } else if (cell.floor_level >= 2 || cell.floor_height > 0.2f) {
                 if (is_pool) {
-                    glColor3f(0.62f, 0.74f, 0.78f);
+                    glColor3f(std::min(1.0f, 0.56f + level_boost), std::min(1.0f, 0.68f + level_boost), std::min(1.0f, 0.72f + level_boost));
                 } else if (is_garage) {
-                    glColor3f(0.30f, 0.33f, 0.37f);
+                    glColor3f(std::min(1.0f, 0.26f + level_boost), std::min(1.0f, 0.29f + level_boost), std::min(1.0f, 0.33f + level_boost));
                 } else {
-                    glColor3f(0.38f, 0.36f, 0.26f);
-                }
-            } else if (cell.section_id == 1) {
-                if (is_pool) {
-                    glColor3f(0.50f, 0.64f, 0.68f);
-                } else if (is_garage) {
-                    glColor3f(0.22f, 0.24f, 0.28f);
-                } else {
-                    glColor3f(0.28f, 0.27f, 0.20f);
+                    glColor3f(std::min(1.0f, 0.32f + level_boost), std::min(1.0f, 0.30f + level_boost), std::min(1.0f, 0.22f + level_boost));
                 }
             } else {
                 if (is_pool) {
@@ -253,8 +269,8 @@ void HudRenderer::drawMinimap(int viewport_width, int viewport_height, float ui_
     }
     glEnd();
 
-    // draw living enemies as colored dots
-    float marker_size = 0.85f;
+    // draw living enemies inside the radar window as colored dots
+    float marker_size = 1.15f;
     for (const Enemy &enemy : enemy_manager.getEnemies()) {
         if (!enemy.isAlive()) {
             continue;
@@ -271,12 +287,12 @@ void HudRenderer::drawMinimap(int viewport_width, int viewport_height, float ui_
 
     // draw directional yellow arrow for the player
     float angle_radians = degreesToRadians(player.getYawAngle());
-    float tip_x = player.getX() + std::cos(angle_radians) * 2.4f;
-    float tip_z = player.getZ() + std::sin(angle_radians) * 2.4f;
-    float left_x = player.getX() + std::cos(angle_radians + 2.4f) * 1.5f;
-    float left_z = player.getZ() + std::sin(angle_radians + 2.4f) * 1.5f;
-    float right_x = player.getX() + std::cos(angle_radians - 2.4f) * 1.5f;
-    float right_z = player.getZ() + std::sin(angle_radians - 2.4f) * 1.5f;
+    float tip_x = player.getX() + std::cos(angle_radians) * 3.0f;
+    float tip_z = player.getZ() + std::sin(angle_radians) * 3.0f;
+    float left_x = player.getX() + std::cos(angle_radians + 2.4f) * 1.9f;
+    float left_z = player.getZ() + std::sin(angle_radians + 2.4f) * 1.9f;
+    float right_x = player.getX() + std::cos(angle_radians - 2.4f) * 1.9f;
+    float right_z = player.getZ() + std::sin(angle_radians - 2.4f) * 1.9f;
 
     glColor3f(1.0f, 0.85f, 0.1f);
     glBegin(GL_TRIANGLES);

@@ -23,6 +23,10 @@ struct MapCell {
     float ramp_target_height;
     // world-space height of the ceiling surface above this tile
     float ceiling_height;
-    // logical section index (0 = corridor, 1 = tall hall, 2 = tier-2 elevated, 3 = tier-3 upper deck)
+    // logical section index (0 = corridor, 1 = tall hall, 2 = elevated wing, 3 = open atrium)
     int section_id;
+    // walkable story index from 1 up to 10
+    int floor_level;
+    // number of stacked balcony stories visible overhead (0 = single-story, 2..10 = open atrium)
+    int visible_upper_floors;
 };

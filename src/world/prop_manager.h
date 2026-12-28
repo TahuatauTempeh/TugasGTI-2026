@@ -5,6 +5,8 @@
 #include "core/game_config.h"
 #include "world/map_theme.h"
 
+class Player;
+
 // stores placement and collision bounds for a single 3d prop instance
 struct WorldProp {
     // visual mesh category
@@ -41,5 +43,5 @@ public:
     const std::vector<WorldProp> &getProps() const;
 
     // rendering method
-    void drawAll(GLuint wall_texture) const;
+    void drawAll(GLuint wall_texture, const Player &player) const;
 };

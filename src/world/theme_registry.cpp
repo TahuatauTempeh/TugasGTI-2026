@@ -26,8 +26,8 @@ void ThemeRegistry::registerDefaultThemes() {
     level_zero.fog_color[0] = 0.11f;
     level_zero.fog_color[1] = 0.10f;
     level_zero.fog_color[2] = 0.06f;
-    level_zero.fog_start = 4.0f;
-    level_zero.fog_end = 22.0f;
+    level_zero.fog_start = 6.0f;
+    level_zero.fog_end = 42.0f;
 
     level_zero.ambient_color[0] = 0.14f;
     level_zero.ambient_color[1] = 0.13f;
@@ -48,13 +48,13 @@ void ThemeRegistry::registerDefaultThemes() {
     level_zero.floor_texture_path = "assets/office_floor.jpg";
     level_zero.ceiling_texture_path = "assets/office_ceiling.jpg";
 
-    level_zero.rare_enemy_count = 4;
+    level_zero.rare_enemy_count = 8;
     level_zero.has_pillars = true;
     level_zero.has_stepped_levels = true;
     level_zero.has_pit_holes = false;
     level_zero.has_ground_elevation = true;
     level_zero.has_water_pools = false;
-    level_zero.max_floor_tiers = 2;
+    level_zero.max_floor_tiers = 10;
 
     themes.push_back(level_zero);
 
@@ -69,8 +69,8 @@ void ThemeRegistry::registerDefaultThemes() {
     parking_garage.fog_color[0] = 0.07f;
     parking_garage.fog_color[1] = 0.08f;
     parking_garage.fog_color[2] = 0.09f;
-    parking_garage.fog_start = 4.0f;
-    parking_garage.fog_end = 26.0f;
+    parking_garage.fog_start = 6.0f;
+    parking_garage.fog_end = 46.0f;
 
     parking_garage.ambient_color[0] = 0.11f;
     parking_garage.ambient_color[1] = 0.12f;
@@ -91,13 +91,13 @@ void ThemeRegistry::registerDefaultThemes() {
     parking_garage.floor_texture_path = "assets/garage_floor.jpg";
     parking_garage.ceiling_texture_path = "assets/garage_ceiling.jpg";
 
-    parking_garage.rare_enemy_count = 4;
+    parking_garage.rare_enemy_count = 8;
     parking_garage.has_pillars = true;
     parking_garage.has_stepped_levels = true;
     parking_garage.has_pit_holes = true;
     parking_garage.has_ground_elevation = true;
     parking_garage.has_water_pools = false;
-    parking_garage.max_floor_tiers = 3;
+    parking_garage.max_floor_tiers = 10;
 
     themes.push_back(parking_garage);
 
@@ -112,8 +112,8 @@ void ThemeRegistry::registerDefaultThemes() {
     poolrooms.fog_color[0] = 0.50f;
     poolrooms.fog_color[1] = 0.66f;
     poolrooms.fog_color[2] = 0.70f;
-    poolrooms.fog_start = 6.0f;
-    poolrooms.fog_end = 28.0f;
+    poolrooms.fog_start = 8.0f;
+    poolrooms.fog_end = 50.0f;
 
     poolrooms.ambient_color[0] = 0.44f;
     poolrooms.ambient_color[1] = 0.52f;
@@ -134,13 +134,13 @@ void ThemeRegistry::registerDefaultThemes() {
     poolrooms.floor_texture_path = "assets/pool_floor.jpg";
     poolrooms.ceiling_texture_path = "assets/pool_ceiling.jpg";
 
-    poolrooms.rare_enemy_count = 2;
+    poolrooms.rare_enemy_count = 5;
     poolrooms.has_pillars = true;
     poolrooms.has_stepped_levels = true;
     poolrooms.has_pit_holes = true;
     poolrooms.has_ground_elevation = true;
     poolrooms.has_water_pools = true;
-    poolrooms.max_floor_tiers = 3;
+    poolrooms.max_floor_tiers = 10;
 
     themes.push_back(poolrooms);
 }

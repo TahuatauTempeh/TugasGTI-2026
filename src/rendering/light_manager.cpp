@@ -39,12 +39,17 @@ void LightManager::applyNearestLights(const Player &player) const {
         indices[index] = index;
     }
 
-    std::sort(indices.begin(), indices.end(), [&](size_t first_idx, size_t second_idx) {
+    size_t sort_count = std::min(indices.size(), static_cast<size_t>(max_slots));
+    std::partial_sort(indices.begin(), indices.begin() + static_cast<ptrdiff_t>(sort_count), indices.end(), [&](size_t first_idx, size_t second_idx) {
         float first_dx = lights[first_idx].pos_x - player.getX();
+        float first_dy = lights[first_idx].pos_y - player.getY();
         float first_dz = lights[first_idx].pos_z - player.getZ();
         float second_dx = lights[second_idx].pos_x - player.getX();
+        float second_dy = lights[second_idx].pos_y - player.getY();
         float second_dz = lights[second_idx].pos_z - player.getZ();
-        return (first_dx * first_dx + first_dz * first_dz) < (second_dx * second_dx + second_dz * second_dz);
+        float first_dist = first_dx * first_dx + first_dy * first_dy + first_dz * first_dz;
+        float second_dist = second_dx * second_dx + second_dy * second_dy + second_dz * second_dz;
+        return first_dist < second_dist;
     });
 
     for (int slot = 0; slot < max_slots; slot++) {
@@ -85,13 +90,21 @@ void LightManager::applyNearestLights(const Player &player) const {
     }
 }
 
-// void LightManager::drawFixtures() const
-// └── renders emissive ceiling panels or bulb meshes at every placed mini-light
-void LightManager::drawFixtures() const {
+// void LightManager::drawFixtures(const Player &player) const
+// └── renders distance-culled emissive ceiling panels or bulb meshes near the player
+void LightManager::drawFixtures(const Player &player) const {
+    float max_dist = static_cast<float>(render_view_radius_cells) * cell_size;
+    float max_dist_sq = max_dist * max_dist;
+
     glDisable(GL_LIGHTING);
     glDisable(GL_TEXTURE_2D);
 
     for (const MiniLight &light : lights) {
+        float delta_x = light.pos_x - player.getX();
+        float delta_z = light.pos_z - player.getZ();
+        if (delta_x * delta_x + delta_z * delta_z > max_dist_sq) {
+            continue;
+        }
         float intensity = evaluateIntensity(light);
         float panel_y = light.pos_y - 0.02f;
 

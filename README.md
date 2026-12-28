@@ -6,7 +6,8 @@ You spawn inside a randomly generated dark maze and have to survive, move around
 
 ## Features
 - Smooth first-person mouse look (raw cursor capture) and normalized WASD strafing with wall sliding
-- Procedural BSP maze generator that guarantees every room is connected to spawn
+- Procedural 10x-massive (`160x160`) BSP maps with selective multi-floor wings (up to 10 floors), sloped ramps, and open multi-story atrium rooms & hallways
+- Distance-culled rendering, player-centered local radar minimap, and nearest-6 dynamic mini-lights for smooth frame pacing
 - Flickering lantern lighting, distance fog, muzzle flash light, and planar enemy shadows
 - 3D yaw + pitch hitscan shooting with a crosshair hit-marker and dynamic enemy separation
 - Textured walls, floor, ceiling, and billboard enemies with a fading death animation

@@ -44,7 +44,7 @@ public:
 
     // rendering methods
     void applyNearestLights(const Player &player) const;
-    void drawFixtures() const;
+    void drawFixtures(const Player &player) const;
 
     // query method
     int getLightCount() const;

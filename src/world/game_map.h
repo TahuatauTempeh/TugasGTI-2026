@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include "core/game_config.h"
 #include "world/map_cell.h"
 #include "world/map_generator.h"
@@ -11,8 +13,10 @@ class PropManager;
 // owns the active multi-height map grid and provides collision, height, pit, and sight queries
 class GameMap {
 private:
-    // 2d grid storing cell types, heights, and section ids
-    MapCell grid[map_height][map_width];
+    // heap-backed 2d grid storing cell types, heights, and floor tiers
+    std::vector<MapCell> grid;
+    // helper to convert (x, z) coordinates into a flat vector index
+    static int cellIndex(int cell_x, int cell_z);
     // theme used to build the current level
     MapTheme active_theme;
     // helper object that builds each new maze

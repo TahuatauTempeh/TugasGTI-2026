@@ -307,10 +307,10 @@ void GameEngine::renderFrame() {
     light_manager.applyNearestLights(player);
 
     // 2. draw 3d world geometry, glowing light fixtures, props, and rare entities
-    world_renderer.drawFloorAndCeiling(game_map, texture_manager);
-    world_renderer.drawMaze(game_map, texture_manager);
-    prop_manager.drawAll(texture_manager.getTexture(TextureId::wall));
-    light_manager.drawFixtures();
+    world_renderer.drawFloorAndCeiling(game_map, player, texture_manager);
+    world_renderer.drawMaze(game_map, player, texture_manager);
+    prop_manager.drawAll(texture_manager.getTexture(TextureId::wall), player);
+    light_manager.drawFixtures(player);
     enemy_manager.drawAll(player, lantern, texture_manager);
 
     // 3. disable fog before drawing first-person overlays and 2d hud
@@ -344,9 +344,10 @@ void GameEngine::updateDemoScript(float delta_time) {
     if (demo_elapsed < 0.7f) {
         input_state.setMoveForward(true);
     } else if (demo_elapsed < 1.6f) {
-        player.rotateLook(18.0f * delta_time, 10.0f * delta_time);
+        // tilt camera upward to inspect open multi-story atrium floors overhead
+        player.rotateLook(18.0f * delta_time, 32.0f * delta_time);
     } else if (demo_elapsed < 2.4f) {
-        player.rotateLook(-24.0f * delta_time, -8.0f * delta_time);
+        player.rotateLook(-24.0f * delta_time, -20.0f * delta_time);
     } else {
         player.rotateLook(12.0f * delta_time, 0.0f);
     }

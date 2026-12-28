@@ -1,21 +1,26 @@
 #include "world/game_map.h"
 
+// private helper
+
+// int GameMap::cellIndex(int cell_x, int cell_z)
+// └── converts grid coordinates into the flat heap vector index
+int GameMap::cellIndex(int cell_x, int cell_z) {
+    return cell_z * map_width + cell_x;
+}
+
 // constructor
 
 // GameMap::GameMap()
-// └── initializes all cells as solid walls until generate is called
-GameMap::GameMap() : grid{}, active_theme{} {
-    for (int cell_z = 0; cell_z < map_height; cell_z++) {
-        for (int cell_x = 0; cell_x < map_width; cell_x++) {
-            grid[cell_z][cell_x] = {CellType::wall, 0.0f, 0.0f, wall_height, 0};
-        }
-    }
+// └── initializes the heap-backed grid with solid walls until generate is called
+GameMap::GameMap() : grid(static_cast<size_t>(map_width * map_height)), active_theme{} {
+    MapCell default_wall{CellType::wall, 0.0f, 0.0f, wall_height, 0, 1, 0};
+    std::fill(grid.begin(), grid.end(), default_wall);
 }
 
 // generation method
 
 // void GameMap::generate(...)
-// └── asks MapGenerator to build a fresh map using the chosen theme
+// └── asks MapGenerator to build a fresh 10x multi-floor map using the chosen theme
 void GameMap::generate(const MapTheme &theme, LightManager &light_manager, PropManager &prop_manager) {
     active_theme = theme;
     generator.generate(grid, active_theme, light_manager, prop_manager);
@@ -27,9 +32,9 @@ void GameMap::generate(const MapTheme &theme, LightManager &light_manager, PropM
 // └── returns the cell data or a solid wall cell if out of bounds
 MapCell GameMap::getCell(int cell_x, int cell_z) const {
     if (cell_x < 0 || cell_x >= map_width || cell_z < 0 || cell_z >= map_height) {
-        return {CellType::wall, 0.0f, 0.0f, active_theme.base_ceiling_height, 0};
+        return {CellType::wall, 0.0f, 0.0f, active_theme.base_ceiling_height, 0, 1, 0};
     }
-    return grid[cell_z][cell_x];
+    return grid[static_cast<size_t>(cellIndex(cell_x, cell_z))];
 }
 
 // bool GameMap::isWall(int cell_x, int cell_z) const
@@ -38,7 +43,7 @@ bool GameMap::isWall(int cell_x, int cell_z) const {
     if (cell_x < 0 || cell_x >= map_width || cell_z < 0 || cell_z >= map_height) {
         return true;
     }
-    return grid[cell_z][cell_x].type == CellType::wall;
+    return grid[static_cast<size_t>(cellIndex(cell_x, cell_z))].type == CellType::wall;
 }
 
 // bool GameMap::isPitAt(float world_x, float world_z) const
@@ -110,7 +115,7 @@ bool GameMap::isSafeForEnemy(float world_x, float world_z, float radius) const {
 }
 
 // bool GameMap::canStepTo(float current_floor_y, float world_x, float world_z, float radius) const
-// └── blocks walls and steep ledges while allowing players to walk onto ramps and into pits
+// └── blocks walls and steep ledges while allowing smooth ramp climbing and falling into pits
 bool GameMap::canStepTo(float current_floor_y, float world_x, float world_z, float radius) const {
     if (!canStandAt(world_x, world_z, radius)) {
         return false;
@@ -120,8 +125,13 @@ bool GameMap::canStepTo(float current_floor_y, float world_x, float world_z, flo
         return true;
     }
 
+    MapCell target_cell = getCell(worldToCell(world_x), worldToCell(world_z));
+    bool is_ramp = (target_cell.type == CellType::ramp_north || target_cell.type == CellType::ramp_south
+        || target_cell.type == CellType::ramp_east || target_cell.type == CellType::ramp_west);
+
     float target_floor_y = getFloorHeightAt(world_x, world_z);
-    float max_step_up = 0.55f;
+    // give ramps a slightly more generous step-up threshold so climbing feels effortless
+    float max_step_up = is_ramp ? 0.95f : 0.55f;
     if (target_floor_y - current_floor_y > max_step_up) {
         return false;
     }

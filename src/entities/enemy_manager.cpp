@@ -1,5 +1,7 @@
 #include "entities/enemy_manager.h"
 
+#include <cstdint>
+
 #include "rendering/texture_manager.h"
 
 // constructor
@@ -27,19 +29,20 @@ void EnemyManager::spawnEnemies(
     }
 
     int clamped_target = std::min(target_count, max_enemy_count);
-    bool occupied[map_height][map_width] = {};
+    std::vector<uint8_t> occupied(static_cast<size_t>(map_width * map_height), 0);
 
     const EntityType cycle[3] = {EntityType::stalker, EntityType::lurker, EntityType::phantom};
     float min_distance_from_spawn = 6.0f * cell_size;
     int attempt_count = 0;
-    int max_attempts = 20000;
+    int max_attempts = 40000;
 
     while (static_cast<int>(enemies.size()) < clamped_target && attempt_count < max_attempts) {
         attempt_count++;
         int cell_x = 1 + std::rand() % (map_width - 2);
         int cell_z = 1 + std::rand() % (map_height - 2);
+        size_t occupied_index = static_cast<size_t>(cell_z * map_width + cell_x);
 
-        if (game_map.isWall(cell_x, cell_z) || occupied[cell_z][cell_x]) {
+        if (game_map.isWall(cell_x, cell_z) || occupied[occupied_index]) {
             continue;
         }
 
@@ -65,7 +68,7 @@ void EnemyManager::spawnEnemies(
         Enemy new_enemy;
         new_enemy.spawnAt(world_x, world_z, floor_y, chosen_type);
         enemies.push_back(new_enemy);
-        occupied[cell_z][cell_x] = true;
+        occupied[occupied_index] = 1;
     }
 }
 

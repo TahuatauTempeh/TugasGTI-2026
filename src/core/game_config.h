@@ -27,8 +27,11 @@
 #include <vector>
 
 // world constants
-constexpr int map_width = 50;
-constexpr int map_height = 50;
+constexpr int map_width = 160;
+constexpr int map_height = 160;
+constexpr int render_view_radius_cells = 26;
+constexpr int max_story_floors = 10;
+constexpr float story_height = 3.2f;
 constexpr float cell_size = 2.5f;
 constexpr float wall_height = 3.0f;
 constexpr float pi_value = 3.14159265f;
@@ -41,7 +44,7 @@ constexpr float max_delta_time = 0.05f;
 // player constants (per-second rates)
 constexpr float player_move_speed = 9.0f;
 constexpr float mouse_sensitivity = 0.14f;
-constexpr float max_pitch_angle = 55.0f;
+constexpr float max_pitch_angle = 82.0f;
 constexpr float player_collision_radius = 0.25f;
 constexpr int player_max_health = 5;
 constexpr float damage_flash_decay = 2.4f;
@@ -52,7 +55,7 @@ constexpr float gun_cooldown_duration = 0.25f;
 constexpr float muzzle_flash_duration = 0.05f;
 
 // enemy constants (per-second rates and seconds)
-constexpr int max_enemy_count = 20;
+constexpr int max_enemy_count = 32;
 constexpr int enemy_max_health = 3;
 constexpr float enemy_move_speed = 5.5f;
 constexpr float enemy_sight_range = 10.0f;
