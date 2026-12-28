@@ -35,6 +35,7 @@ public:
     bool isPitAt(float world_x, float world_z) const;
     int worldToCell(float world_coordinate) const;
     float getFloorHeightAt(float world_x, float world_z) const;
+    float getCeilingHeightAt(float world_x, float world_z, float radius) const;
     bool canStandAt(float world_x, float world_z, float radius) const;
     bool isSafeForEnemy(float world_x, float world_z, float radius) const;
     bool canStepTo(float current_floor_y, float world_x, float world_z, float radius) const;

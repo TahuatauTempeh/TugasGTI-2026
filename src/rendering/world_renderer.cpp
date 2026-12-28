@@ -18,7 +18,7 @@ void WorldRenderer::applyCamera(const Player &player, int window_width, int wind
     glViewport(0, 0, window_width, window_height);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    gluPerspective(70.0, static_cast<double>(window_width) / static_cast<double>(window_height), 0.1, 180.0);
+    gluPerspective(70.0, static_cast<double>(window_width) / static_cast<double>(window_height), 0.1, 240.0);
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
@@ -69,13 +69,10 @@ void WorldRenderer::drawFloorAndCeiling(const GameMap &game_map, const Player &p
 
     glDisable(GL_TEXTURE_2D);
 
-    // pass 3: stacked balcony ledges, guardrails, and floor strip lights in open multi-story atriums
-    drawAtriumBalconies(game_map, min_x, max_x, min_z, max_z);
-
-    // pass 4: translucent water surfaces drawn after all opaque geometry with depth writes off
+    // pass 3: translucent water surfaces drawn after all opaque geometry with depth writes off
     drawWaterSurfaces(game_map, min_x, max_x, min_z, max_z);
 
-    // pass 5: glowing exit portal marker
+    // pass 4: glowing exit portal marker
     for (int cell_z = min_z; cell_z <= max_z; cell_z++) {
         for (int cell_x = min_x; cell_x <= max_x; cell_x++) {
             if (game_map.getCell(cell_x, cell_z).type == CellType::exit_portal) {
@@ -393,147 +390,6 @@ void WorldRenderer::drawCeilingDrops(const GameMap &game_map, int cell_x, int ce
     drawDrop(cell_x, cell_z + 1, max_x, max_z, min_x, max_z, 0.0f, -1.0f);
     drawDrop(cell_x - 1, cell_z, min_x, max_z, min_x, min_z, 1.0f, 0.0f);
     drawDrop(cell_x + 1, cell_z, max_x, min_z, max_x, max_z, -1.0f, 0.0f);
-}
-
-// void WorldRenderer::drawAtriumBalconies(...) const
-// └── draws projecting upper-floor slabs, guardrails, and glowing strips along atrium walls
-void WorldRenderer::drawAtriumBalconies(const GameMap &game_map, int min_x, int max_x, int min_z, int max_z) const {
-    const MapTheme &theme = game_map.getActiveTheme();
-    const float slab_depth = 0.62f;
-    const float slab_thickness = 0.16f;
-    const float rail_height = 0.58f;
-
-    float slab_r = theme.ambient_color[0] * 1.35f + 0.22f;
-    float slab_g = theme.ambient_color[1] * 1.35f + 0.22f;
-    float slab_b = theme.ambient_color[2] * 1.35f + 0.22f;
-
-    float rail_r = slab_r * 0.68f;
-    float rail_g = slab_g * 0.68f;
-    float rail_b = slab_b * 0.68f;
-
-    auto drawEdgeBalcony = [&](float x1, float z1, float x2, float z2, float in_x, float in_z, float y_base) {
-        float ox1 = x1 + in_x * slab_depth;
-        float oz1 = z1 + in_z * slab_depth;
-        float ox2 = x2 + in_x * slab_depth;
-        float oz2 = z2 + in_z * slab_depth;
-        float y_top = y_base + slab_thickness;
-        float y_rail = y_top + rail_height;
-
-        // balcony slab underside, top, and outer lip
-        glColor3f(slab_r, slab_g, slab_b);
-        glBegin(GL_QUADS);
-        // underside (clearly visible when looking up from below)
-        glNormal3f(0.0f, -1.0f, 0.0f);
-        glVertex3f(x1, y_base, z1);
-        glVertex3f(x2, y_base, z2);
-        glVertex3f(ox2, y_base, oz2);
-        glVertex3f(ox1, y_base, oz1);
-
-        // top deck surface
-        glNormal3f(0.0f, 1.0f, 0.0f);
-        glVertex3f(x1, y_top, z1);
-        glVertex3f(ox1, y_top, oz1);
-        glVertex3f(ox2, y_top, oz2);
-        glVertex3f(x2, y_top, z2);
-
-        // outer fascia face
-        glNormal3f(in_x, 0.0f, in_z);
-        glVertex3f(ox1, y_base, oz1);
-        glVertex3f(ox2, y_base, oz2);
-        glVertex3f(ox2, y_top, oz2);
-        glVertex3f(ox1, y_top, oz1);
-
-        // solid end caps so balconies never look hollow where an atrium meets a low corridor
-        glVertex3f(x1, y_base, z1);
-        glVertex3f(ox1, y_base, oz1);
-        glVertex3f(ox1, y_top, oz1);
-        glVertex3f(x1, y_top, z1);
-
-        glVertex3f(x2, y_base, z2);
-        glVertex3f(x2, y_top, z2);
-        glVertex3f(ox2, y_top, oz2);
-        glVertex3f(ox2, y_base, oz2);
-        glEnd();
-
-        // parapet / guardrail wall marking each stacked story
-        glColor3f(rail_r, rail_g, rail_b);
-        glBegin(GL_QUADS);
-        glNormal3f(in_x, 0.0f, in_z);
-        glVertex3f(ox1, y_top, oz1);
-        glVertex3f(ox2, y_top, oz2);
-        glVertex3f(ox2, y_rail, oz2);
-        glVertex3f(ox1, y_rail, oz1);
-        // top handrail cap so balcony parapets look finished from upper floors too
-        glNormal3f(0.0f, 1.0f, 0.0f);
-        float cap_x1 = ox1 - in_x * 0.09f;
-        float cap_z1 = oz1 - in_z * 0.09f;
-        float cap_x2 = ox2 - in_x * 0.09f;
-        float cap_z2 = oz2 - in_z * 0.09f;
-        glVertex3f(cap_x1, y_rail, cap_z1);
-        glVertex3f(ox1, y_rail, oz1);
-        glVertex3f(ox2, y_rail, oz2);
-        glVertex3f(cap_x2, y_rail, cap_z2);
-        glEnd();
-
-        // subtle recessed light strip under each floor edge so every tier reads clearly overhead
-        glDisable(GL_LIGHTING);
-        glColor3f(theme.mini_light_color[0] * 0.9f, theme.mini_light_color[1] * 0.9f, theme.mini_light_color[2] * 0.9f);
-        float lx1 = x1 + in_x * (slab_depth * 0.72f);
-        float lz1 = z1 + in_z * (slab_depth * 0.72f);
-        float lx2 = x2 + in_x * (slab_depth * 0.72f);
-        float lz2 = z2 + in_z * (slab_depth * 0.72f);
-        float ly = y_base - 0.015f;
-        glBegin(GL_QUADS);
-        glVertex3f(lx1, ly, lz1);
-        glVertex3f(lx2, ly, lz2);
-        glVertex3f(ox2, ly, oz2);
-        glVertex3f(ox1, ly, oz1);
-        glEnd();
-        glEnable(GL_LIGHTING);
-    };
-
-    for (int cell_z = min_z; cell_z <= max_z; cell_z++) {
-        for (int cell_x = min_x; cell_x <= max_x; cell_x++) {
-            MapCell cell = game_map.getCell(cell_x, cell_z);
-            if (cell.type == CellType::wall || cell.visible_upper_floors < 2) {
-                continue;
-            }
-
-            bool wall_north = game_map.isWall(cell_x, cell_z - 1);
-            bool wall_south = game_map.isWall(cell_x, cell_z + 1);
-            bool wall_west = game_map.isWall(cell_x - 1, cell_z);
-            bool wall_east = game_map.isWall(cell_x + 1, cell_z);
-            if (!wall_north && !wall_south && !wall_west && !wall_east) {
-                continue;
-            }
-
-            float tile_min_x = static_cast<float>(cell_x) * cell_size;
-            float tile_max_x = tile_min_x + cell_size;
-            float tile_min_z = static_cast<float>(cell_z) * cell_size;
-            float tile_max_z = tile_min_z + cell_size;
-
-            for (int tier = 1; tier < cell.visible_upper_floors; tier++) {
-                float tier_y = cell.floor_height + static_cast<float>(tier) * story_height;
-                if (tier_y >= cell.ceiling_height - 0.5f) {
-                    break;
-                }
-                if (wall_north) {
-                    drawEdgeBalcony(tile_min_x, tile_min_z, tile_max_x, tile_min_z, 0.0f, 1.0f, tier_y);
-                }
-                if (wall_south) {
-                    drawEdgeBalcony(tile_max_x, tile_max_z, tile_min_x, tile_max_z, 0.0f, -1.0f, tier_y);
-                }
-                if (wall_west) {
-                    drawEdgeBalcony(tile_min_x, tile_max_z, tile_min_x, tile_min_z, 1.0f, 0.0f, tier_y);
-                }
-                if (wall_east) {
-                    drawEdgeBalcony(tile_max_x, tile_min_z, tile_max_x, tile_max_z, -1.0f, 0.0f, tier_y);
-                }
-            }
-        }
-    }
-
-    glColor3f(1.0f, 1.0f, 1.0f);
 }
 
 // void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_z) const

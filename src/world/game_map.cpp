@@ -93,6 +93,23 @@ float GameMap::getFloorHeightAt(float world_x, float world_z) const {
     return cell.floor_height;
 }
 
+// float GameMap::getCeilingHeightAt(float world_x, float world_z, float radius) const
+// └── returns the lowest ceiling height across the player's footprint to prevent roof clipping
+float GameMap::getCeilingHeightAt(float world_x, float world_z, float radius) const {
+    MapCell center_cell = getCell(worldToCell(world_x), worldToCell(world_z));
+    float min_ceiling = center_cell.type != CellType::wall ? center_cell.ceiling_height : active_theme.base_ceiling_height;
+
+    const float offset_x[4] = {-radius, radius, -radius, radius};
+    const float offset_z[4] = {-radius, -radius, radius, radius};
+    for (int index = 0; index < 4; index++) {
+        MapCell corner_cell = getCell(worldToCell(world_x + offset_x[index]), worldToCell(world_z + offset_z[index]));
+        if (corner_cell.type != CellType::wall && corner_cell.ceiling_height < min_ceiling) {
+            min_ceiling = corner_cell.ceiling_height;
+        }
+    }
+    return min_ceiling;
+}
+
 // bool GameMap::canStandAt(float world_x, float world_z, float radius) const
 // └── checks all four corners of a bounding box against solid walls
 bool GameMap::canStandAt(float world_x, float world_z, float radius) const {

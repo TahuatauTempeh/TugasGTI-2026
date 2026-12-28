@@ -102,6 +102,7 @@ static void testMapGenerationStress() {
                             max_atrium_floors = cell.visible_upper_floors;
                         }
                         assert(cell.visible_upper_floors <= max_story_floors);
+                        assert(cell.ceiling_height >= std::max(cell.floor_height, cell.ramp_target_height) + 3.5f);
                     }
                     if (cell.type == CellType::exit_portal) {
                         exit_count++;
@@ -385,9 +386,12 @@ static void testPlayerJump() {
     player.update(idle_input, game_map, empty_props, 0.05f);
     assert(player.getY() > ground_y + 0.2f);
     assert(!player.isGrounded());
+    float ceiling_y = game_map.getCeilingHeightAt(player.getX(), player.getZ(), player_collision_radius);
+    assert(player.getY() <= ceiling_y - 0.30f);
 
     for (int step = 0; step < 60; step++) {
         player.update(idle_input, game_map, empty_props, 0.02f);
+        assert(player.getY() <= ceiling_y - 0.30f);
     }
     assert(player.isGrounded());
     assert(std::fabs(player.getY() - ground_y) < 0.01f);

@@ -60,6 +60,9 @@ void MapGenerator::generate(
     ensureConnectivity(grid, theme);
     sealOuterBorders(grid, theme);
 
+    // guarantee generous ceiling headroom everywhere so the player's head never clips the roof
+    ensureCeilingHeadroom(grid, theme);
+
     // place pillars last so they never clip inside water pools, pits, or ramps
     placePillars(grid, rooms, theme, prop_manager);
 
@@ -386,6 +389,7 @@ void MapGenerator::applyRoomSections(
     // gentle vertical rise per walkable floor level so ramps stay natural across corridors
     const float story_step = 1.15f;
 
+    float min_room_ceiling = std::max(theme.base_ceiling_height, 3.8f);
     for (size_t index = 0; index < rooms.size(); index++) {
         const RoomBounds &room = rooms[index];
         bool near_spawn = room.origin_x <= 12 && room.origin_z <= 12;
@@ -394,7 +398,7 @@ void MapGenerator::applyRoomSections(
         int floor_level = 1;
         int visible_upper_floors = 0;
         float target_floor = 0.0f;
-        float target_ceiling = theme.base_ceiling_height;
+        float target_ceiling = min_room_ceiling;
         int section_id = 0;
 
         // make one large room near spawn a dramatic 10-story open atrium right away
@@ -742,6 +746,22 @@ void MapGenerator::placePitHolesAndWater(
     }
 }
 
+// void MapGenerator::ensureCeilingHeadroom(...) const
+// └── guarantees every walkable tile has enough clearance above floor and ramp tops
+void MapGenerator::ensureCeilingHeadroom(std::vector<MapCell> &grid, const MapTheme &theme) const {
+    float min_headroom = std::max(theme.base_ceiling_height, 3.8f);
+    for (MapCell &cell : grid) {
+        if (cell.type == CellType::wall) {
+            continue;
+        }
+        float highest_floor = std::max(cell.floor_height, cell.ramp_target_height);
+        float required_ceiling = highest_floor + min_headroom;
+        if (cell.ceiling_height < required_ceiling) {
+            cell.ceiling_height = required_ceiling;
+        }
+    }
+}
+
 // void MapGenerator::placePillars(...) const
 // └── places pillars after pools, pits, and ramps so columns never clip into water or holes
 void MapGenerator::placePillars(
@@ -815,15 +835,15 @@ void MapGenerator::placeMiniLights(
         }
         MiniLight light{};
         light.pos_x = (static_cast<float>(center_x) + 0.5f) * cell_size;
-        // place atrium lights lower so the ground floor stays well-lit beneath tall shafts
-        light.pos_y = (cell.visible_upper_floors >= 4)
-            ? std::min(cell.ceiling_height, cell.floor_height + 4.5f)
-            : cell.ceiling_height;
+        // always attach lamp fixtures flush to the actual ceiling so none ever float
+        light.pos_y = cell.ceiling_height;
         light.pos_z = (static_cast<float>(center_z) + 0.5f) * cell_size;
         light.color_r = theme.mini_light_color[0];
         light.color_g = theme.mini_light_color[1];
         light.color_b = theme.mini_light_color[2];
-        light.range = theme.mini_light_range;
+        // widen light reach in tall rooms so overhead ceiling panels still brighten the floor
+        float extra_height = std::max(0.0f, (cell.ceiling_height - cell.floor_height) - theme.base_ceiling_height);
+        light.range = theme.mini_light_range + extra_height * 0.7f;
         light.flicker_phase = static_cast<float>(light_index) * 1.37f;
         light.flicker_speed = 6.0f + static_cast<float>(light_index % 4) * 1.8f;
         light.is_flickering = (theme.theme_id != 2) && (light_index % 4 == 0);

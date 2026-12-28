@@ -15,7 +15,6 @@ private:
     void drawWaterSurfaces(const GameMap &game_map, int min_x, int max_x, int min_z, int max_z) const;
     void drawCeiling(const GameMap &game_map, int cell_x, int cell_z) const;
     void drawCeilingDrops(const GameMap &game_map, int cell_x, int cell_z) const;
-    void drawAtriumBalconies(const GameMap &game_map, int min_x, int max_x, int min_z, int max_z) const;
     void drawExitPortal(const GameMap &game_map, int cell_x, int cell_z) const;
 
 public:

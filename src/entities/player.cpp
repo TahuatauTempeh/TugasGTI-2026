@@ -178,7 +178,17 @@ void Player::update(const InputState &input_state, const GameMap &game_map, cons
     } else {
         current_floor_y += (target_floor_y - current_floor_y) * std::min(1.0f, delta_time * 14.0f);
     }
-    position_y = current_floor_y + wall_height * 0.48f;
+    // prevent the player's head from clipping through low ceilings during jumps or slopes
+    float ceiling_y = game_map.getCeilingHeightAt(position_x, position_z, player_collision_radius);
+    float eye_offset = wall_height * 0.48f;
+    float max_floor_y = ceiling_y - eye_offset - 0.35f;
+    if (current_floor_y > max_floor_y) {
+        current_floor_y = max_floor_y;
+        if (vertical_velocity > 0.0f) {
+            vertical_velocity = 0.0f;
+        }
+    }
+    position_y = current_floor_y + eye_offset;
 
     if (is_moving && is_grounded) {
         walk_bob_phase += delta_time * 9.5f;
