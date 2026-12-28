@@ -5,11 +5,14 @@
 #include "rendering/texture_manager.h"
 #include "world/game_map.h"
 
-// renders the 3d camera view, subdivided floor and ceiling, and maze walls
+// renders the 3d camera view, multi-height floor/ramps, drop ceilings, and maze walls
 class WorldRenderer {
 private:
-    // private helper
-    void drawWallCube(const GameMap &game_map, int cell_x, int cell_z) const;
+    // private helpers
+    void drawWallFaces(const GameMap &game_map, int cell_x, int cell_z) const;
+    void drawFloorAndRiser(const GameMap &game_map, int cell_x, int cell_z) const;
+    void drawCeilingAndDrops(const GameMap &game_map, int cell_x, int cell_z) const;
+    void drawExitPortal(const GameMap &game_map, int cell_x, int cell_z) const;
 
 public:
     // camera and world rendering methods

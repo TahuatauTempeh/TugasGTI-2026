@@ -10,34 +10,34 @@ EnemyManager::EnemyManager() {
 
 // lifecycle and combat methods
 
-// void EnemyManager::spawnEnemies(const GameMap &game_map, const Player &player)
-// └── spawns unique enemies on open floor cells far enough from the player start
-void EnemyManager::spawnEnemies(const GameMap &game_map, const Player &player) {
-    // clear old enemies so countTotal reflects only actually spawned ones
+// void EnemyManager::spawnEnemies(const GameMap &game_map, const Player &player, int target_count)
+// └── spawns up to target_count unique enemies on open floor cells far from spawn
+void EnemyManager::spawnEnemies(const GameMap &game_map, const Player &player, int target_count) {
     enemies.clear();
 
-    // track which grid cells already have an enemy to prevent stacking
+    if (target_count <= 0) {
+        return;
+    }
+
+    int clamped_target = std::min(target_count, max_enemy_count);
     bool occupied[map_height][map_width] = {};
 
-    float min_distance_from_spawn = 5.0f * cell_size;
+    float min_distance_from_spawn = 6.0f * cell_size;
     int attempt_count = 0;
     int max_attempts = 20000;
 
-    while (static_cast<int>(enemies.size()) < max_enemy_count && attempt_count < max_attempts) {
+    while (static_cast<int>(enemies.size()) < clamped_target && attempt_count < max_attempts) {
         attempt_count++;
         int cell_x = 1 + std::rand() % (map_width - 2);
         int cell_z = 1 + std::rand() % (map_height - 2);
 
-        // skip wall cells or cells already occupied by another enemy
         if (game_map.isWall(cell_x, cell_z) || occupied[cell_z][cell_x]) {
             continue;
         }
 
-        // place enemy at the center of the open cell
         float world_x = (static_cast<float>(cell_x) + 0.5f) * cell_size;
         float world_z = (static_cast<float>(cell_z) + 0.5f) * cell_size;
 
-        // avoid spawning right on top of the player
         float delta_x = world_x - player.getX();
         float delta_z = world_z - player.getZ();
         float distance = std::sqrt(delta_x * delta_x + delta_z * delta_z);

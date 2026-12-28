@@ -38,6 +38,8 @@ void HudRenderer::draw(
     float display_fps,
     bool is_victory
 ) const {
+    (void)is_lantern_on;
+    (void)display_fps;
     float scale = ui_scale > 0.5f ? ui_scale : 1.0f;
 
     // set up 2d orthographic screen coordinates
@@ -66,59 +68,19 @@ void HudRenderer::draw(
         glEnd();
     }
 
-    // player health label and bar scaled for retina displays
-    float health_ratio = static_cast<float>(player.getHealth()) / static_cast<float>(player.getMaxHealth());
-    float bar_x = 54.0f * scale;
-    float bar_y = 36.0f * scale;
-    float bar_width = 180.0f * scale;
-    float bar_height = 20.0f * scale;
-
-    glColor4f(0.95f, 0.85f, 0.7f, 1.0f);
-    BitmapFont::drawText(12.0f * scale, 40.0f * scale, 2.0f * scale, "HP:");
-
-    glColor4f(0.25f, 0.06f, 0.06f, 0.85f);
+    // dark strip along the bottom edge so control hint stays legible
+    glColor4f(0.05f, 0.05f, 0.04f, 0.55f);
     glBegin(GL_QUADS);
-    glVertex2f(bar_x, bar_y);
-    glVertex2f(bar_x + bar_width, bar_y);
-    glVertex2f(bar_x + bar_width, bar_y + bar_height);
-    glVertex2f(bar_x, bar_y + bar_height);
+    glVertex2f(0.0f, 0.0f);
+    glVertex2f(static_cast<float>(viewport_width), 0.0f);
+    glVertex2f(static_cast<float>(viewport_width), 26.0f * scale);
+    glVertex2f(0.0f, 26.0f * scale);
     glEnd();
 
-    glColor4f(1.0f - health_ratio, health_ratio, 0.05f, 1.0f);
-    glBegin(GL_QUADS);
-    glVertex2f(bar_x, bar_y);
-    glVertex2f(bar_x + bar_width * health_ratio, bar_y);
-    glVertex2f(bar_x + bar_width * health_ratio, bar_y + bar_height);
-    glVertex2f(bar_x, bar_y + bar_height);
-    glEnd();
-
-    glColor4f(0.7f, 0.7f, 0.6f, 1.0f);
-    glLineWidth(1.5f * scale);
-    glBegin(GL_LINE_LOOP);
-    glVertex2f(bar_x, bar_y);
-    glVertex2f(bar_x + bar_width, bar_y);
-    glVertex2f(bar_x + bar_width, bar_y + bar_height);
-    glVertex2f(bar_x, bar_y + bar_height);
-    glEnd();
-
-    // alive enemy counter text
-    int alive_count = enemy_manager.countAlive();
-    int total_count = enemy_manager.countTotal();
-    char counter_text[64];
-    std::snprintf(counter_text, sizeof(counter_text), "Musuh: %d/%d", alive_count, total_count);
-    glColor4f(1.0f, 0.7f, 0.3f, 1.0f);
-    BitmapFont::drawText(12.0f * scale, 66.0f * scale, 2.0f * scale, counter_text);
-
-    // top-left live fps readout and lantern state indicator
-    char status_text[64];
-    std::snprintf(status_text, sizeof(status_text), "FPS: %.0f  Lentera: %s", display_fps, is_lantern_on ? "ON" : "OFF");
-    glColor4f(is_lantern_on ? 1.0f : 0.6f, is_lantern_on ? 0.9f : 0.65f, 0.55f, 0.9f);
-    BitmapFont::drawText(12.0f * scale, static_cast<float>(viewport_height) - 24.0f * scale, 1.6f * scale, status_text);
-
-    // control hint along the bottom edge
-    glColor4f(0.9f, 0.9f, 0.7f, 1.0f);
-    const char *control_hint = "[WASD] Gerak [Mouse] Bidik [LMB/SPACE] Tembak [F] Lentera [M] Peta [TAB] Kursor [R] Restart [ESC] Keluar";
-    BitmapFont::drawText(12.0f * scale, 10.0f * scale, 1.35f * scale, control_hint);
+    // compact control hint along the bottom edge
+    glColor4f(0.95f, 0.94f, 0.80f, 1.0f);
+    const char *control_hint = "[WASD] Move [Mouse] Aim [LMB] Shoot [F] Lantern [M] Map [[/]] Level [TAB] Cursor [R] Reset [ESC] Quit";
+    BitmapFont::drawText(12.0f * scale, 9.0f * scale, 1.25f * scale, control_hint);
 
     // center crosshair that flashes orange during muzzle flash
     float center_x = static_cast<float>(viewport_width) * 0.5f;
@@ -229,16 +191,26 @@ void HudRenderer::drawMinimap(int viewport_width, int viewport_height, float ui_
     glVertex2f(0.0f, static_cast<float>(map_height) * cell_size);
     glEnd();
 
-    // draw walls and floor cells
+    // draw walls, low floors, tall halls, elevated rooms, ramps, and exit portal
     glBegin(GL_QUADS);
     for (int cell_z = 0; cell_z < map_height; cell_z++) {
         for (int cell_x = 0; cell_x < map_width; cell_x++) {
             float pos_x = static_cast<float>(cell_x) * cell_size;
             float pos_z = static_cast<float>(cell_z) * cell_size;
-            if (game_map.isWall(cell_x, cell_z)) {
-                glColor3f(0.55f, 0.55f, 0.42f);
+            MapCell cell = game_map.getCell(cell_x, cell_z);
+            if (cell.type == CellType::wall) {
+                glColor3f(0.45f, 0.42f, 0.30f);
+            } else if (cell.type == CellType::exit_portal) {
+                glColor3f(0.2f, 0.95f, 0.85f);
+            } else if (cell.type == CellType::ramp_north || cell.type == CellType::ramp_south
+                || cell.type == CellType::ramp_east || cell.type == CellType::ramp_west) {
+                glColor3f(0.75f, 0.65f, 0.28f);
+            } else if (cell.floor_height > 0.2f) {
+                glColor3f(0.38f, 0.36f, 0.26f);
+            } else if (cell.section_id == 1) {
+                glColor3f(0.28f, 0.27f, 0.20f);
             } else {
-                glColor3f(0.22f, 0.22f, 0.18f);
+                glColor3f(0.20f, 0.19f, 0.15f);
             }
             glVertex2f(pos_x, pos_z);
             glVertex2f(pos_x + cell_size, pos_z);

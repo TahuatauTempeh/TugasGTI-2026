@@ -7,9 +7,12 @@
 #include "entities/player.h"
 #include "entities/weapon.h"
 #include "rendering/hud_renderer.h"
+#include "rendering/light_manager.h"
 #include "rendering/texture_manager.h"
 #include "rendering/world_renderer.h"
 #include "world/game_map.h"
+#include "world/prop_manager.h"
+#include "world/theme_registry.h"
 
 // owns the glfw window, main delta_time loop, input callbacks, and all game subsystems
 class GameEngine {
@@ -42,6 +45,10 @@ private:
 
     // composed game subsystems
     InputState input_state;
+    ThemeRegistry theme_registry;
+    int current_theme_index;
+    LightManager light_manager;
+    PropManager prop_manager;
     GameMap game_map;
     Player player;
     Weapon weapon;

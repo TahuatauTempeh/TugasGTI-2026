@@ -1,56 +1,67 @@
 #include "world/map_generator.h"
 
+#include "rendering/light_manager.h"
+#include "world/prop_manager.h"
+
 // generation entry point
 
-// void MapGenerator::generate(int grid[map_height][map_width]) const
-// └── fills the grid with walls, carves bsp rooms, connects them, and seals borders
-void MapGenerator::generate(int grid[map_height][map_width]) const {
-    // fill every tile with solid wall first
+// void MapGenerator::generate(...) const
+// └── builds a connected multi-height map with sections, ramps, lights, props, and an exit
+void MapGenerator::generate(
+    MapCell grid[map_height][map_width],
+    const MapTheme &theme,
+    LightManager &light_manager,
+    PropManager &prop_manager
+) const {
+    light_manager.clear();
+    prop_manager.clear();
+
+    // initialize every cell as a solid wall with base ceiling height
     for (int cell_z = 0; cell_z < map_height; cell_z++) {
         for (int cell_x = 0; cell_x < map_width; cell_x++) {
-            // 1 means wall
-            grid[cell_z][cell_x] = 1;
+            grid[cell_z][cell_x] = {CellType::wall, 0.0f, theme.base_ceiling_height, 0};
         }
     }
 
-    // create the root partition inside the 1-cell outer border
+    // build bsp tree inside the outer 1-cell border
+    std::vector<RoomBounds> rooms;
     BspNode *root_node = new BspNode(1, 1, map_width - 2, map_height - 2);
-    // recursively split the root into smaller regions
     splitNode(root_node, bsp_split_depth);
-    // carve one room inside each leaf partition
-    carveRooms(root_node, grid);
-    // connect sibling rooms with l-shaped corridors
-    connectRooms(root_node, grid);
-    // free the entire bsp tree now that the grid is carved
+    carveRooms(root_node, grid, rooms, theme);
+    connectRooms(root_node, grid, theme);
     delete root_node;
 
-    // seal the edges before connectivity checks
-    sealOuterBorders(grid);
-    // guarantee every open tile can be reached from spawn
-    ensureConnectivity(grid);
-    // seal the edges again just in case a corridor touched them
-    sealOuterBorders(grid);
+    // seal edges and connect any isolated floor pockets back to spawn
+    sealOuterBorders(grid, theme);
+    ensureConnectivity(grid, theme);
+    sealOuterBorders(grid, theme);
+
+    // turn rooms into tall column halls and stepped elevated sections with smooth ramps
+    applyRoomSections(grid, rooms, theme, prop_manager);
+    if (theme.has_stepped_levels) {
+        placeRampsAroundElevated(grid, theme);
+    }
+
+    // place glowing fluorescent mini-lights and a distant exit portal
+    placeMiniLights(grid, rooms, theme, light_manager);
+    placeExitPortal(grid);
 }
 
-// private helpers
+// private bsp and connectivity helpers
 
 // void MapGenerator::splitNode(BspNode *node, int remaining_depth) const
 // └── recursively splits a bsp region horizontally or vertically
 void MapGenerator::splitNode(BspNode *node, int remaining_depth) const {
-    // stop when depth runs out or node is missing
     if (!node || remaining_depth <= 0) {
         return;
     }
 
-    // check if each axis is large enough to hold two minimum regions
     bool can_split_horizontal = node->getHeight() >= minimum_region_size * 2;
     bool can_split_vertical = node->getWidth() >= minimum_region_size * 2;
-    // stop if neither axis can split further
     if (!can_split_horizontal && !can_split_vertical) {
         return;
     }
 
-    // pick split direction randomly when both axes work
     bool split_horizontal = can_split_horizontal && can_split_vertical
         ? (std::rand() % 2 == 0)
         : can_split_horizontal;
@@ -59,94 +70,87 @@ void MapGenerator::splitNode(BspNode *node, int remaining_depth) const {
     BspNode *right_node = nullptr;
 
     if (split_horizontal) {
-        // choose a split row keeping both halves above minimum size
         int max_offset = node->getHeight() - minimum_region_size * 2 + 1;
         int split_height = minimum_region_size + std::rand() % max_offset;
         left_node = new BspNode(node->getOriginX(), node->getOriginZ(), node->getWidth(), split_height);
         right_node = new BspNode(node->getOriginX(), node->getOriginZ() + split_height, node->getWidth(), node->getHeight() - split_height);
     } else {
-        // choose a split column keeping both halves above minimum size
         int max_offset = node->getWidth() - minimum_region_size * 2 + 1;
         int split_width = minimum_region_size + std::rand() % max_offset;
         left_node = new BspNode(node->getOriginX(), node->getOriginZ(), split_width, node->getHeight());
         right_node = new BspNode(node->getOriginX() + split_width, node->getOriginZ(), node->getWidth() - split_width, node->getHeight());
     }
 
-    // attach children and recurse down both branches
     node->setChildren(left_node, right_node);
     splitNode(left_node, remaining_depth - 1);
     splitNode(right_node, remaining_depth - 1);
 }
 
-// void MapGenerator::carveRooms(BspNode *node, int grid[map_height][map_width]) const
-// └── carves a random rectangular room inside every leaf node
-void MapGenerator::carveRooms(BspNode *node, int grid[map_height][map_width]) const {
+// void MapGenerator::carveRooms(...) const
+// └── carves a rectangular floor room inside each leaf partition and records its bounds
+void MapGenerator::carveRooms(
+    BspNode *node,
+    MapCell grid[map_height][map_width],
+    std::vector<RoomBounds> &rooms,
+    const MapTheme &theme
+) const {
     if (!node) {
         return;
     }
 
-    // recurse into children if this node is not a leaf
     if (node->getLeftChild() || node->getRightChild()) {
-        carveRooms(node->getLeftChild(), grid);
-        carveRooms(node->getRightChild(), grid);
+        carveRooms(node->getLeftChild(), grid, rooms, theme);
+        carveRooms(node->getRightChild(), grid, rooms, theme);
         return;
     }
 
-    // leave a 1-cell wall padding on each side of the partition
     int max_width = node->getWidth() - 2;
     int max_height = node->getHeight() - 2;
     if (max_width < minimum_room_size || max_height < minimum_room_size) {
         return;
     }
 
-    // pick room dimensions inside the allowed range
     int room_width = minimum_room_size + std::rand() % (max_width - minimum_room_size + 1);
     int room_height = minimum_room_size + std::rand() % (max_height - minimum_room_size + 1);
 
-    // pick room top-left corner inside the padded partition
     int offset_x_range = node->getWidth() - room_width - 1;
     int offset_z_range = node->getHeight() - room_height - 1;
     int room_x = node->getOriginX() + 1 + (offset_x_range > 0 ? std::rand() % offset_x_range : 0);
     int room_z = node->getOriginZ() + 1 + (offset_z_range > 0 ? std::rand() % offset_z_range : 0);
 
-    // clamp room strictly inside the playable interior
     room_x = std::max(1, std::min(room_x, map_width - room_width - 1));
     room_z = std::max(1, std::min(room_z, map_height - room_height - 1));
     room_width = std::min(room_width, map_width - room_x - 1);
     room_height = std::min(room_height, map_height - room_z - 1);
 
-    // carve open floor cells (0 means empty floor)
     for (int cell_z = room_z; cell_z < room_z + room_height; cell_z++) {
         for (int cell_x = room_x; cell_x < room_x + room_width; cell_x++) {
-            grid[cell_z][cell_x] = 0;
+            grid[cell_z][cell_x] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
         }
     }
 
-    // save room bounds on the leaf node for corridor connection
-    node->setRoomBounds({room_x, room_z, room_width, room_height});
+    RoomBounds bounds{room_x, room_z, room_width, room_height};
+    node->setRoomBounds(bounds);
+    rooms.push_back(bounds);
 }
 
 // bool MapGenerator::findRoom(const BspNode *node, RoomBounds &out_room) const
-// └── safely finds a valid room inside a subtree, returning false if none exists
+// └── safely returns a room from the subtree without dereferencing null leaves
 bool MapGenerator::findRoom(const BspNode *node, RoomBounds &out_room) const {
-    // guard against null nodes so leaf lookup never crashes
     if (!node) {
         return false;
     }
 
-    // return immediately when this node owns a room
     if (node->hasRoom()) {
         out_room = node->getRoomBounds();
         return true;
     }
 
-    // look inside both child subtrees
     RoomBounds left_room{0, 0, 0, 0};
     RoomBounds right_room{0, 0, 0, 0};
     bool found_left = findRoom(node->getLeftChild(), left_room);
     bool found_right = findRoom(node->getRightChild(), right_room);
 
-    // pick randomly when both subtrees contain valid rooms
     if (found_left && found_right) {
         out_room = (std::rand() % 2 == 0) ? left_room : right_room;
         return true;
@@ -159,91 +163,78 @@ bool MapGenerator::findRoom(const BspNode *node, RoomBounds &out_room) const {
         out_room = right_room;
         return true;
     }
-
-    // no carved room exists in this branch
     return false;
 }
 
-// void MapGenerator::carveCorridor(int grid[map_height][map_width], int start_x, int start_z, int end_x, int end_z) const
-// └── carves a 2-cell wide l-shaped corridor between two cell points
-void MapGenerator::carveCorridor(int grid[map_height][map_width], int start_x, int start_z, int end_x, int end_z) const {
+// void MapGenerator::carveCorridor(...) const
+// └── carves a 2-cell wide l-shaped corridor between two room centers
+void MapGenerator::carveCorridor(MapCell grid[map_height][map_width], int start_x, int start_z, int end_x, int end_z, const MapTheme &theme) const {
     if (std::rand() % 2 == 0) {
-        // carve horizontally first along start_z
         int min_x = std::min(start_x, end_x);
         int max_x = std::max(start_x, end_x);
         for (int cell_x = min_x; cell_x <= max_x; cell_x++) {
-            grid[start_z][cell_x] = 0;
+            grid[start_z][cell_x] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
             if (start_z + 1 < map_height - 1) {
-                grid[start_z + 1][cell_x] = 0;
+                grid[start_z + 1][cell_x] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
             }
         }
-
-        // then carve vertically along end_x
         int min_z = std::min(start_z, end_z);
         int max_z = std::max(start_z, end_z);
         for (int cell_z = min_z; cell_z <= max_z; cell_z++) {
-            grid[cell_z][end_x] = 0;
+            grid[cell_z][end_x] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
             if (end_x + 1 < map_width - 1) {
-                grid[cell_z][end_x + 1] = 0;
+                grid[cell_z][end_x + 1] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
             }
         }
     } else {
-        // carve vertically first along start_x
         int min_z = std::min(start_z, end_z);
         int max_z = std::max(start_z, end_z);
         for (int cell_z = min_z; cell_z <= max_z; cell_z++) {
-            grid[cell_z][start_x] = 0;
+            grid[cell_z][start_x] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
             if (start_x + 1 < map_width - 1) {
-                grid[cell_z][start_x + 1] = 0;
+                grid[cell_z][start_x + 1] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
             }
         }
-
-        // then carve horizontally along end_z
         int min_x = std::min(start_x, end_x);
         int max_x = std::max(start_x, end_x);
         for (int cell_x = min_x; cell_x <= max_x; cell_x++) {
-            grid[end_z][cell_x] = 0;
+            grid[end_z][cell_x] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
             if (end_z + 1 < map_height - 1) {
-                grid[end_z + 1][cell_x] = 0;
+                grid[end_z + 1][cell_x] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
             }
         }
     }
 }
 
-// void MapGenerator::connectRooms(const BspNode *node, int grid[map_height][map_width]) const
-// └── recursively connects rooms from left and right subtrees
-void MapGenerator::connectRooms(const BspNode *node, int grid[map_height][map_width]) const {
+// void MapGenerator::connectRooms(...) const
+// └── recursively links sibling rooms with corridors
+void MapGenerator::connectRooms(const BspNode *node, MapCell grid[map_height][map_width], const MapTheme &theme) const {
     if (!node || !node->getLeftChild() || !node->getRightChild()) {
         return;
     }
 
-    // connect deeper sibling rooms first
-    connectRooms(node->getLeftChild(), grid);
-    connectRooms(node->getRightChild(), grid);
+    connectRooms(node->getLeftChild(), grid, theme);
+    connectRooms(node->getRightChild(), grid, theme);
 
-    // only carve a corridor if both children actually have a room
     RoomBounds left_room{0, 0, 0, 0};
     RoomBounds right_room{0, 0, 0, 0};
     if (findRoom(node->getLeftChild(), left_room) && findRoom(node->getRightChild(), right_room)) {
-        carveCorridor(grid, left_room.centerX(), left_room.centerZ(), right_room.centerX(), right_room.centerZ());
+        carveCorridor(grid, left_room.centerX(), left_room.centerZ(), right_room.centerX(), right_room.centerZ(), theme);
     }
 }
 
-// void MapGenerator::floodFill(const int grid[map_height][map_width], int start_x, int start_z, bool visited[map_height][map_width]) const
-// └── marks all open floor tiles reachable from the starting cell using bfs
-void MapGenerator::floodFill(const int grid[map_height][map_width], int start_x, int start_z, bool visited[map_height][map_width]) const {
-    // flat queues for iterative breadth-first traversal
+// void MapGenerator::floodFill(...) const
+// └── marks all walkable cells reachable from (start_x, start_z) using bfs
+void MapGenerator::floodFill(const MapCell grid[map_height][map_width], int start_x, int start_z, bool visited[map_height][map_width]) const {
     std::vector<int> queue_x;
     std::vector<int> queue_z;
     queue_x.reserve(map_width * map_height);
     queue_z.reserve(map_width * map_height);
 
-    // enqueue the starting cell
     queue_x.push_back(start_x);
     queue_z.push_back(start_z);
     visited[start_z][start_x] = true;
 
-    // four cardinal neighbor offsets
     const int step_x[4] = {1, -1, 0, 0};
     const int step_z[4] = {0, 0, 1, -1};
 
@@ -257,11 +248,10 @@ void MapGenerator::floodFill(const int grid[map_height][map_width], int start_x,
             int next_x = current_x + step_x[direction];
             int next_z = current_z + step_z[direction];
 
-            // skip out-of-bounds, solid walls, or already visited tiles
             if (next_x < 0 || next_x >= map_width || next_z < 0 || next_z >= map_height) {
                 continue;
             }
-            if (grid[next_z][next_x] != 0 || visited[next_z][next_x]) {
+            if (grid[next_z][next_x].type == CellType::wall || visited[next_z][next_x]) {
                 continue;
             }
 
@@ -272,37 +262,33 @@ void MapGenerator::floodFill(const int grid[map_height][map_width], int start_x,
     }
 }
 
-// void MapGenerator::ensureConnectivity(int grid[map_height][map_width]) const
-// └── opens spawn area and tunnels any isolated floor pockets back to it
-void MapGenerator::ensureConnectivity(int grid[map_height][map_width]) const {
-    // clear a small 2x2 spawn room near the top-left corner
-    grid[1][1] = 0;
-    grid[1][2] = 0;
-    grid[2][1] = 0;
-    grid[2][2] = 0;
+// void MapGenerator::ensureConnectivity(...) const
+// └── guarantees every open floor cell is reachable from the spawn corner room
+void MapGenerator::ensureConnectivity(MapCell grid[map_height][map_width], const MapTheme &theme) const {
+    grid[1][1] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
+    grid[1][2] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
+    grid[2][1] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
+    grid[2][2] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
 
     for (int pass = 0; pass < map_width * map_height; pass++) {
         bool visited[map_height][map_width] = {};
         floodFill(grid, 1, 1, visited);
 
-        // search for any unvisited open floor tile
         int isolated_x = -1;
         int isolated_z = -1;
         for (int cell_z = 1; cell_z < map_height - 1 && isolated_x < 0; cell_z++) {
             for (int cell_x = 1; cell_x < map_width - 1 && isolated_x < 0; cell_x++) {
-                if (grid[cell_z][cell_x] == 0 && !visited[cell_z][cell_x]) {
+                if (grid[cell_z][cell_x].type != CellType::wall && !visited[cell_z][cell_x]) {
                     isolated_x = cell_x;
                     isolated_z = cell_z;
                 }
             }
         }
 
-        // stop once every floor tile is reachable
         if (isolated_x < 0) {
             break;
         }
 
-        // find the closest reachable floor tile to tunnel toward
         int closest_x = 1;
         int closest_z = 1;
         int closest_distance_squared = map_width * map_width + map_height * map_height;
@@ -322,29 +308,207 @@ void MapGenerator::ensureConnectivity(int grid[map_height][map_width]) const {
             }
         }
 
-        // carve an l-shaped tunnel connecting the isolated pocket
         int min_x = std::min(isolated_x, closest_x);
         int max_x = std::max(isolated_x, closest_x);
         for (int cell_x = min_x; cell_x <= max_x; cell_x++) {
-            grid[isolated_z][cell_x] = 0;
+            grid[isolated_z][cell_x] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
         }
         int min_z = std::min(isolated_z, closest_z);
         int max_z = std::max(isolated_z, closest_z);
         for (int cell_z = min_z; cell_z <= max_z; cell_z++) {
-            grid[cell_z][closest_x] = 0;
+            grid[cell_z][closest_x] = {CellType::floor, 0.0f, theme.base_ceiling_height, 0};
         }
     }
 }
 
-// void MapGenerator::sealOuterBorders(int grid[map_height][map_width]) const
-// └── keeps the outer ring of the map solid so nothing can leave bounds
-void MapGenerator::sealOuterBorders(int grid[map_height][map_width]) const {
+// void MapGenerator::sealOuterBorders(...) const
+// └── keeps the outer ring solid so players and enemies cannot leave bounds
+void MapGenerator::sealOuterBorders(MapCell grid[map_height][map_width], const MapTheme &theme) const {
     for (int cell_x = 0; cell_x < map_width; cell_x++) {
-        grid[0][cell_x] = 1;
-        grid[map_height - 1][cell_x] = 1;
+        grid[0][cell_x] = {CellType::wall, 0.0f, theme.base_ceiling_height, 0};
+        grid[map_height - 1][cell_x] = {CellType::wall, 0.0f, theme.base_ceiling_height, 0};
     }
     for (int cell_z = 0; cell_z < map_height; cell_z++) {
-        grid[cell_z][0] = 1;
-        grid[cell_z][map_width - 1] = 1;
+        grid[cell_z][0] = {CellType::wall, 0.0f, theme.base_ceiling_height, 0};
+        grid[cell_z][map_width - 1] = {CellType::wall, 0.0f, theme.base_ceiling_height, 0};
+    }
+}
+
+// private section decoration helpers
+
+// void MapGenerator::applyRoomSections(...) const
+// └── assigns tall column halls and stepped elevated rooms with office pillars
+void MapGenerator::applyRoomSections(
+    MapCell grid[map_height][map_width],
+    const std::vector<RoomBounds> &rooms,
+    const MapTheme &theme,
+    PropManager &prop_manager
+) const {
+    for (size_t index = 0; index < rooms.size(); index++) {
+        const RoomBounds &room = rooms[index];
+        // avoid raising the floor right on top of the spawn corner
+        bool near_spawn = room.origin_x <= 3 && room.origin_z <= 3;
+        bool is_large = room.width >= 5 && room.height >= 5;
+        bool make_elevated = theme.has_stepped_levels && !near_spawn && is_large && (index % 3 == 1);
+        bool make_tall_hall = !make_elevated && is_large;
+
+        float target_floor = make_elevated ? theme.upper_floor_height : 0.0f;
+        float target_ceiling = (make_elevated || make_tall_hall) ? theme.tall_ceiling_height : theme.base_ceiling_height;
+        int section_id = make_elevated ? 2 : (make_tall_hall ? 1 : 0);
+
+        // apply heights inside the room (keeping 1-cell border clear on elevated rooms for ramps)
+        int inset = make_elevated ? 1 : 0;
+        for (int cell_z = room.origin_z + inset; cell_z < room.origin_z + room.height - inset; cell_z++) {
+            for (int cell_x = room.origin_x + inset; cell_x < room.origin_x + room.width - inset; cell_x++) {
+                grid[cell_z][cell_x].floor_height = target_floor;
+                grid[cell_z][cell_x].ceiling_height = target_ceiling;
+                grid[cell_z][cell_x].section_id = section_id;
+            }
+        }
+
+        // place interior office pillars inside large tall halls
+        if (theme.has_pillars && make_tall_hall) {
+            for (int cell_z = room.origin_z + 1; cell_z < room.origin_z + room.height - 1; cell_z += 3) {
+                for (int cell_x = room.origin_x + 1; cell_x < room.origin_x + room.width - 1; cell_x += 3) {
+                    // never drop a pillar inside the 2x2 spawn area
+                    if (cell_x <= 2 && cell_z <= 2) {
+                        continue;
+                    }
+                    WorldProp pillar{};
+                    pillar.type = PropType::office_pillar;
+                    pillar.pos_x = (static_cast<float>(cell_x) + 0.5f) * cell_size;
+                    pillar.pos_y = grid[cell_z][cell_x].floor_height;
+                    pillar.pos_z = (static_cast<float>(cell_z) + 0.5f) * cell_size;
+                    pillar.height = grid[cell_z][cell_x].ceiling_height - pillar.pos_y;
+                    pillar.radius = 0.42f;
+                    pillar.rotation_y = 0.0f;
+                    prop_manager.addProp(pillar);
+                }
+            }
+        }
+    }
+}
+
+// void MapGenerator::placeRampsAroundElevated(...) const
+// └── places ramps on the walkable border of elevated rooms so players can always climb up
+void MapGenerator::placeRampsAroundElevated(MapCell grid[map_height][map_width], const MapTheme &theme) const {
+    for (int cell_z = 1; cell_z < map_height - 1; cell_z++) {
+        for (int cell_x = 1; cell_x < map_width - 1; cell_x++) {
+            MapCell &cell = grid[cell_z][cell_x];
+            if (cell.type != CellType::floor || cell.floor_height > 0.05f || cell.section_id == 2) {
+                continue;
+            }
+
+            // place a directional ramp whenever this low border cell meets an elevated room
+            bool high_north = grid[cell_z - 1][cell_x].section_id == 2 && grid[cell_z - 1][cell_x].floor_height > 0.5f;
+            bool high_south = grid[cell_z + 1][cell_x].section_id == 2 && grid[cell_z + 1][cell_x].floor_height > 0.5f;
+            bool high_east = grid[cell_z][cell_x + 1].section_id == 2 && grid[cell_z][cell_x + 1].floor_height > 0.5f;
+            bool high_west = grid[cell_z][cell_x - 1].section_id == 2 && grid[cell_z][cell_x - 1].floor_height > 0.5f;
+
+            int adjacent_high_count = (high_north ? 1 : 0) + (high_south ? 1 : 0) + (high_east ? 1 : 0) + (high_west ? 1 : 0);
+            if (adjacent_high_count != 1) {
+                continue;
+            }
+
+            if (high_north) {
+                cell.type = CellType::ramp_north;
+                cell.ceiling_height = theme.tall_ceiling_height;
+            } else if (high_south) {
+                cell.type = CellType::ramp_south;
+                cell.ceiling_height = theme.tall_ceiling_height;
+            } else if (high_east) {
+                cell.type = CellType::ramp_east;
+                cell.ceiling_height = theme.tall_ceiling_height;
+            } else if (high_west) {
+                cell.type = CellType::ramp_west;
+                cell.ceiling_height = theme.tall_ceiling_height;
+            }
+        }
+    }
+}
+
+// void MapGenerator::placeMiniLights(...) const
+// └── places glowing fluorescent ceiling lights across rooms and corridors
+void MapGenerator::placeMiniLights(
+    const MapCell grid[map_height][map_width],
+    const std::vector<RoomBounds> &rooms,
+    const MapTheme &theme,
+    LightManager &light_manager
+) const {
+    int spacing = std::max(3, theme.mini_light_spacing);
+    int light_index = 0;
+
+    // add at least one ceiling panel near the center of every carved room
+    for (const RoomBounds &room : rooms) {
+        int center_x = room.centerX();
+        int center_z = room.centerZ();
+        if (grid[center_z][center_x].type == CellType::wall) {
+            continue;
+        }
+        MiniLight light{};
+        light.pos_x = (static_cast<float>(center_x) + 0.5f) * cell_size;
+        light.pos_y = grid[center_z][center_x].ceiling_height;
+        light.pos_z = (static_cast<float>(center_z) + 0.5f) * cell_size;
+        light.color_r = theme.mini_light_color[0];
+        light.color_g = theme.mini_light_color[1];
+        light.color_b = theme.mini_light_color[2];
+        light.range = theme.mini_light_range;
+        light.flicker_phase = static_cast<float>(light_index) * 1.37f;
+        light.flicker_speed = 6.0f + static_cast<float>(light_index % 4) * 1.8f;
+        light.is_flickering = (light_index % 4 == 0);
+        light.fixture_style = theme.fixture_style;
+        light_manager.addLight(light);
+        light_index++;
+    }
+
+    // sprinkle additional fluorescent panels evenly along corridors
+    for (int cell_z = 2; cell_z < map_height - 2; cell_z += spacing) {
+        for (int cell_x = 2; cell_x < map_width - 2; cell_x += spacing) {
+            if (grid[cell_z][cell_x].type != CellType::floor) {
+                continue;
+            }
+            MiniLight light{};
+            light.pos_x = (static_cast<float>(cell_x) + 0.5f) * cell_size;
+            light.pos_y = grid[cell_z][cell_x].ceiling_height;
+            light.pos_z = (static_cast<float>(cell_z) + 0.5f) * cell_size;
+            light.color_r = theme.mini_light_color[0];
+            light.color_g = theme.mini_light_color[1];
+            light.color_b = theme.mini_light_color[2];
+            light.range = theme.mini_light_range;
+            light.flicker_phase = static_cast<float>(light_index) * 0.91f;
+            light.flicker_speed = 7.5f;
+            light.is_flickering = (light_index % 5 == 0);
+            light.fixture_style = theme.fixture_style;
+            light_manager.addLight(light);
+            light_index++;
+        }
+    }
+}
+
+// void MapGenerator::placeExitPortal(MapCell grid[map_height][map_width]) const
+// └── places one glowing exit portal on the open floor tile farthest from spawn
+void MapGenerator::placeExitPortal(MapCell grid[map_height][map_width]) const {
+    int best_x = -1;
+    int best_z = -1;
+    int best_distance_squared = -1;
+
+    for (int cell_z = 1; cell_z < map_height - 1; cell_z++) {
+        for (int cell_x = 1; cell_x < map_width - 1; cell_x++) {
+            if (grid[cell_z][cell_x].type != CellType::floor) {
+                continue;
+            }
+            int delta_x = cell_x - 1;
+            int delta_z = cell_z - 1;
+            int distance_squared = delta_x * delta_x + delta_z * delta_z;
+            if (distance_squared > best_distance_squared) {
+                best_distance_squared = distance_squared;
+                best_x = cell_x;
+                best_z = cell_z;
+            }
+        }
+    }
+
+    if (best_x >= 0 && best_z >= 0) {
+        grid[best_z][best_x].type = CellType::exit_portal;
     }
 }

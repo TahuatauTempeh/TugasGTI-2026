@@ -8,6 +8,7 @@ Player::Player()
     : position_x(0.0f),
       position_y(0.0f),
       position_z(0.0f),
+      current_floor_y(0.0f),
       yaw_angle(90.0f),
       pitch_angle(0.0f),
       health_points(player_max_health),
@@ -25,17 +26,25 @@ Player::Player()
 void Player::reset() {
     // spawn inside the guaranteed open corner room
     position_x = 1.5f * cell_size;
-    position_y = wall_height * 0.45f;
+    current_floor_y = 0.0f;
+    position_y = current_floor_y + wall_height * 0.48f;
     position_z = 1.5f * cell_size;
-    // face into the maze along positive z with level gaze
     yaw_angle = 90.0f;
     pitch_angle = 0.0f;
 
-    // restore full health and clear hit flash and walk bob
     health_points = max_health_points;
     damage_flash = 0.0f;
     walk_bob_phase = 0.0f;
     walk_bob_amount = 0.0f;
+}
+
+// void Player::setPosition(float world_x, float world_z, float floor_height)
+// └── places the player cleanly at the given world coordinates and elevation
+void Player::setPosition(float world_x, float world_z, float floor_height) {
+    position_x = world_x;
+    position_z = world_z;
+    current_floor_y = floor_height;
+    position_y = current_floor_y + wall_height * 0.48f;
 }
 
 // void Player::setYawAngle(float new_yaw)
@@ -71,19 +80,16 @@ void Player::rotateLook(float delta_yaw, float delta_pitch) {
     }
 }
 
-// void Player::update(const InputState &input_state, const GameMap &game_map, float delta_time)
-// └── moves smoothly along forward/strafe directions using delta_time and wall sliding
-void Player::update(const InputState &input_state, const GameMap &game_map, float delta_time) {
-    // compute forward unit vector on the horizontal plane
+// void Player::update(const InputState &input_state, const GameMap &game_map, const PropManager &prop_manager, float delta_time)
+// └── moves smoothly along forward/strafe directions, ramps, walls, and props
+void Player::update(const InputState &input_state, const GameMap &game_map, const PropManager &prop_manager, float delta_time) {
     float angle_radians = degreesToRadians(yaw_angle);
     float forward_x = std::cos(angle_radians);
     float forward_z = std::sin(angle_radians);
 
-    // perpendicular right-hand strafe vector for openGL y-up coordinates
     float right_x = -forward_z;
     float right_z = forward_x;
 
-    // accumulate movement direction from live polled wasd state
     float move_x = 0.0f;
     float move_z = 0.0f;
     if (input_state.isMovingForward()) {
@@ -103,7 +109,6 @@ void Player::update(const InputState &input_state, const GameMap &game_map, floa
         move_z -= right_z;
     }
 
-    // normalize so diagonal movement moves at the exact same speed as straight movement
     float move_length = std::sqrt(move_x * move_x + move_z * move_z);
     bool is_moving = move_length > 0.001f;
     if (is_moving) {
@@ -112,19 +117,25 @@ void Player::update(const InputState &input_state, const GameMap &game_map, floa
         move_z = (move_z / move_length) * step_distance;
     }
 
-    // slide along x axis independently if z is blocked
+    // slide along x axis independently against walls, ledges, and props
     float candidate_x = position_x + move_x;
-    if (game_map.canStandAt(candidate_x, position_z, player_collision_radius)) {
+    if (game_map.canStepTo(current_floor_y, candidate_x, position_z, player_collision_radius)
+        && !prop_manager.isBlockedByProp(candidate_x, position_z, player_collision_radius)) {
         position_x = candidate_x;
     }
 
-    // slide along z axis independently if x is blocked
+    // slide along z axis independently against walls, ledges, and props
     float candidate_z = position_z + move_z;
-    if (game_map.canStandAt(position_x, candidate_z, player_collision_radius)) {
+    if (game_map.canStepTo(current_floor_y, position_x, candidate_z, player_collision_radius)
+        && !prop_manager.isBlockedByProp(position_x, candidate_z, player_collision_radius)) {
         position_z = candidate_z;
     }
 
-    // smoothly blend walk bob phase and amplitude
+    // smoothly follow the floor height up and down ramps
+    float target_floor_y = game_map.getFloorHeightAt(position_x, position_z);
+    current_floor_y += (target_floor_y - current_floor_y) * std::min(1.0f, delta_time * 14.0f);
+    position_y = current_floor_y + wall_height * 0.48f;
+
     if (is_moving) {
         walk_bob_phase += delta_time * 9.5f;
         walk_bob_amount += (1.0f - walk_bob_amount) * std::min(1.0f, delta_time * 10.0f);

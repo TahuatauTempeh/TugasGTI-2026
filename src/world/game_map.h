@@ -1,13 +1,20 @@
 #pragma once
 
 #include "core/game_config.h"
+#include "world/map_cell.h"
 #include "world/map_generator.h"
+#include "world/map_theme.h"
 
-// owns the active maze grid and provides collision and sight queries
+class LightManager;
+class PropManager;
+
+// owns the active multi-height map grid and provides collision, height, and sight queries
 class GameMap {
 private:
-    // 2d grid where 1 is wall and 0 is open floor
-    int grid[map_height][map_width];
+    // 2d grid storing cell types, heights, and section ids
+    MapCell grid[map_height][map_width];
+    // theme used to build the current level
+    MapTheme active_theme;
     // helper object that builds each new maze
     MapGenerator generator;
 
@@ -16,11 +23,16 @@ public:
     GameMap();
 
     // generation method
-    void generate();
+    void generate(const MapTheme &theme, LightManager &light_manager, PropManager &prop_manager);
 
     // query methods
+    MapCell getCell(int cell_x, int cell_z) const;
     bool isWall(int cell_x, int cell_z) const;
     int worldToCell(float world_coordinate) const;
+    float getFloorHeightAt(float world_x, float world_z) const;
     bool canStandAt(float world_x, float world_z, float radius) const;
+    bool canStepTo(float current_floor_y, float world_x, float world_z, float radius) const;
+    bool isExitAt(float world_x, float world_z) const;
     bool hasLineOfSight(float start_x, float start_z, float end_x, float end_z) const;
+    const MapTheme &getActiveTheme() const;
 };

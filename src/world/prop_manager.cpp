@@ -1,0 +1,138 @@
+#include "world/prop_manager.h"
+
+#include "rendering/primitive_mesh.h"
+
+// management methods
+
+// void PropManager::clear()
+// └── removes all placed props before building a new map
+void PropManager::clear() {
+    props.clear();
+}
+
+// void PropManager::addProp(const WorldProp &prop)
+// └── appends one prop instance to the current map
+void PropManager::addProp(const WorldProp &prop) {
+    props.push_back(prop);
+}
+
+// query and collision methods
+
+// bool PropManager::isBlockedByProp(float world_x, float world_z, float entity_radius) const
+// └── checks circular horizontal overlap against all solid props
+bool PropManager::isBlockedByProp(float world_x, float world_z, float entity_radius) const {
+    for (const WorldProp &prop : props) {
+        float combined = prop.radius + entity_radius;
+        float delta_x = world_x - prop.pos_x;
+        float delta_z = world_z - prop.pos_z;
+        if (delta_x * delta_x + delta_z * delta_z < combined * combined) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// int PropManager::getPropCount() const
+// └── returns the total number of props placed in the current map
+int PropManager::getPropCount() const {
+    return static_cast<int>(props.size());
+}
+
+// const std::vector<WorldProp> &PropManager::getProps() const
+// └── exposes props read-only for minimap drawing
+const std::vector<WorldProp> &PropManager::getProps() const {
+    return props;
+}
+
+// rendering method
+
+// void PropManager::drawAll(GLuint wall_texture) const
+// └── renders every placed prop using its corresponding mesh helper
+void PropManager::drawAll(GLuint wall_texture) const {
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, wall_texture);
+
+    for (const WorldProp &prop : props) {
+        if (prop.type == PropType::office_pillar) {
+            drawOfficePillar(prop);
+        }
+    }
+
+    glDisable(GL_TEXTURE_2D);
+}
+
+// private rendering helper
+
+// void PropManager::drawOfficePillar(const WorldProp &prop) const
+// └── draws a textured square office column with a dark baseboard and ceiling trim
+void PropManager::drawOfficePillar(const WorldProp &prop) const {
+    float half = prop.radius;
+    float bottom_y = prop.pos_y;
+    float top_y = prop.pos_y + prop.height;
+
+    // main textured shaft
+    glColor3f(0.95f, 0.93f, 0.85f);
+    glBegin(GL_QUADS);
+    // north face
+    glNormal3f(0.0f, 0.0f, -1.0f);
+    glTexCoord2f(0.0f, 0.0f);
+    glVertex3f(prop.pos_x - half, bottom_y, prop.pos_z - half);
+    glTexCoord2f(0.5f, 0.0f);
+    glVertex3f(prop.pos_x + half, bottom_y, prop.pos_z - half);
+    glTexCoord2f(0.5f, 1.0f);
+    glVertex3f(prop.pos_x + half, top_y, prop.pos_z - half);
+    glTexCoord2f(0.0f, 1.0f);
+    glVertex3f(prop.pos_x - half, top_y, prop.pos_z - half);
+
+    // south face
+    glNormal3f(0.0f, 0.0f, 1.0f);
+    glTexCoord2f(0.0f, 0.0f);
+    glVertex3f(prop.pos_x + half, bottom_y, prop.pos_z + half);
+    glTexCoord2f(0.5f, 0.0f);
+    glVertex3f(prop.pos_x - half, bottom_y, prop.pos_z + half);
+    glTexCoord2f(0.5f, 1.0f);
+    glVertex3f(prop.pos_x - half, top_y, prop.pos_z + half);
+    glTexCoord2f(0.0f, 1.0f);
+    glVertex3f(prop.pos_x + half, top_y, prop.pos_z + half);
+
+    // west face
+    glNormal3f(-1.0f, 0.0f, 0.0f);
+    glTexCoord2f(0.0f, 0.0f);
+    glVertex3f(prop.pos_x - half, bottom_y, prop.pos_z + half);
+    glTexCoord2f(0.5f, 0.0f);
+    glVertex3f(prop.pos_x - half, bottom_y, prop.pos_z - half);
+    glTexCoord2f(0.5f, 1.0f);
+    glVertex3f(prop.pos_x - half, top_y, prop.pos_z - half);
+    glTexCoord2f(0.0f, 1.0f);
+    glVertex3f(prop.pos_x - half, top_y, prop.pos_z + half);
+
+    // east face
+    glNormal3f(1.0f, 0.0f, 0.0f);
+    glTexCoord2f(0.0f, 0.0f);
+    glVertex3f(prop.pos_x + half, bottom_y, prop.pos_z - half);
+    glTexCoord2f(0.5f, 0.0f);
+    glVertex3f(prop.pos_x + half, bottom_y, prop.pos_z + half);
+    glTexCoord2f(0.5f, 1.0f);
+    glVertex3f(prop.pos_x + half, top_y, prop.pos_z + half);
+    glTexCoord2f(0.0f, 1.0f);
+    glVertex3f(prop.pos_x + half, top_y, prop.pos_z - half);
+    glEnd();
+
+    // dark baseboard trim around the bottom of the column
+    glDisable(GL_TEXTURE_2D);
+    glColor3f(0.28f, 0.24f, 0.17f);
+    glPushMatrix();
+    glTranslatef(prop.pos_x, bottom_y + 0.08f, prop.pos_z);
+    glScalef(half * 2.12f, 0.16f, half * 2.12f);
+    PrimitiveMesh::drawCube(1.0f);
+    glPopMatrix();
+
+    // subtle ceiling collar around the top
+    glColor3f(0.45f, 0.42f, 0.34f);
+    glPushMatrix();
+    glTranslatef(prop.pos_x, top_y - 0.06f, prop.pos_z);
+    glScalef(half * 2.14f, 0.12f, half * 2.14f);
+    PrimitiveMesh::drawCube(1.0f);
+    glPopMatrix();
+    glEnable(GL_TEXTURE_2D);
+}

@@ -5,6 +5,8 @@ test_target := test_game
 
 core_sources := src/core/input_state.cpp \
 	src/world/bsp_node.cpp \
+	src/world/theme_registry.cpp \
+	src/world/prop_manager.cpp \
 	src/world/map_generator.cpp \
 	src/world/game_map.cpp \
 	src/entities/player.cpp \
@@ -12,6 +14,7 @@ core_sources := src/core/input_state.cpp \
 	src/entities/lantern.cpp \
 	src/entities/enemy.cpp \
 	src/entities/enemy_manager.cpp \
+	src/rendering/light_manager.cpp \
 	src/rendering/primitive_mesh.cpp
 
 sources := src/main.cpp \

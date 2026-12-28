@@ -19,7 +19,7 @@ public:
     EnemyManager();
 
     // lifecycle and combat methods
-    void spawnEnemies(const GameMap &game_map, const Player &player);
+    void spawnEnemies(const GameMap &game_map, const Player &player, int target_count);
     void updateAll(const GameMap &game_map, Player &player, float delta_time);
     bool processShot(const Player &player, const GameMap &game_map);
 

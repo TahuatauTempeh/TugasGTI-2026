@@ -19,7 +19,8 @@ GameEngine::GameEngine()
       demo_mode(false),
       demo_elapsed(0.0f),
       demo_shot_index(0),
-      skip_fps_sample(false) {
+      skip_fps_sample(false),
+      current_theme_index(0) {
 }
 
 // GameEngine::~GameEngine()
@@ -93,27 +94,57 @@ bool GameEngine::initialize() {
 }
 
 // void GameEngine::resetGame()
-// └── resets player, weapon, lantern, input, map, enemies, and mouse lock for a fresh run
+// └── resets player, weapon, lantern, input, map, lights, props, and rare entities
 void GameEngine::resetGame() {
+    const MapTheme &theme = theme_registry.getTheme(current_theme_index);
+
     input_state.clearAll();
     player.reset();
     weapon.reset();
     lantern.reset();
     hit_marker_timer = 0.0f;
-    game_map.generate();
 
-    // orient the player toward the first open corridor adjacent to the spawn room
-    if (!game_map.isWall(3, 1)) {
-        player.setYawAngle(0.0f);
-    } else if (!game_map.isWall(1, 3)) {
-        player.setYawAngle(90.0f);
-    } else if (!game_map.isWall(2, 3)) {
-        player.setYawAngle(65.0f);
-    } else {
-        player.setYawAngle(45.0f);
+    texture_manager.loadThemeTextures(theme);
+    game_map.generate(theme, light_manager, prop_manager);
+
+    // spawn in the first open tile inside the corner room with the longest sightline
+    float best_yaw = 0.0f;
+    int best_clear = -1;
+    int best_cell_x = 1;
+    int best_cell_z = 1;
+    const float candidate_yaws[4] = {0.0f, 90.0f, 180.0f, 270.0f};
+    const int dir_x[4] = {1, 0, -1, 0};
+    const int dir_z[4] = {0, 1, 0, -1};
+
+    for (int cell_z = 1; cell_z <= 2; cell_z++) {
+        for (int cell_x = 1; cell_x <= 2; cell_x++) {
+            if (game_map.isWall(cell_x, cell_z)) {
+                continue;
+            }
+            for (int index = 0; index < 4; index++) {
+                int clear_steps = 0;
+                for (int step = 1; step <= 14; step++) {
+                    if (game_map.isWall(cell_x + dir_x[index] * step, cell_z + dir_z[index] * step)) {
+                        break;
+                    }
+                    clear_steps++;
+                }
+                if (clear_steps > best_clear) {
+                    best_clear = clear_steps;
+                    best_yaw = candidate_yaws[index];
+                    best_cell_x = cell_x;
+                    best_cell_z = cell_z;
+                }
+            }
+        }
     }
 
-    enemy_manager.spawnEnemies(game_map, player);
+    float spawn_x = (static_cast<float>(best_cell_x) + 0.5f) * cell_size;
+    float spawn_z = (static_cast<float>(best_cell_z) + 0.5f) * cell_size;
+    player.setPosition(spawn_x, spawn_z, game_map.getFloorHeightAt(spawn_x, spawn_z));
+    player.setYawAngle(best_yaw);
+
+    enemy_manager.spawnEnemies(game_map, player, theme.rare_enemy_count);
     if (!demo_mode) {
         setMouseCaptured(true);
     }
@@ -173,9 +204,9 @@ void GameEngine::run() {
 // private helpers
 
 // bool GameEngine::isGameplayFrozen() const
-// └── returns true after death or victory so player and enemies stop moving
+// └── returns true only after death so players can keep exploring liminal maps freely
 bool GameEngine::isGameplayFrozen() const {
-    return player.isDead() || enemy_manager.countAlive() == 0;
+    return player.isDead();
 }
 
 // void GameEngine::fireWeapon()
@@ -203,6 +234,7 @@ void GameEngine::setMouseCaptured(bool captured) {
 // └── advances simulation subsystems by delta_time seconds
 void GameEngine::updateFrame(float delta_time) {
     lantern.update(delta_time);
+    light_manager.update(delta_time);
     weapon.update(delta_time);
     player.updateDamageFlash(delta_time);
 
@@ -214,30 +246,34 @@ void GameEngine::updateFrame(float delta_time) {
     }
 
     if (!isGameplayFrozen()) {
-        player.update(input_state, game_map, delta_time);
+        player.update(input_state, game_map, prop_manager, delta_time);
         enemy_manager.updateAll(game_map, player, delta_time);
     }
 }
 
 // void GameEngine::renderFrame()
-// └── renders the 3d world with lantern lighting before overlays and hud
+// └── renders the 3d world with theme lighting, mini-lights, props, overlays, and hud
 void GameEngine::renderFrame() {
+    const MapTheme &theme = game_map.getActiveTheme();
     if (lantern.isEnabled()) {
-        glClearColor(0.05f, 0.04f, 0.03f, 1.0f);
+        glClearColor(theme.clear_color[0], theme.clear_color[1], theme.clear_color[2], 1.0f);
     } else {
-        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClearColor(theme.clear_color[0] * 0.35f, theme.clear_color[1] * 0.35f, theme.clear_color[2] * 0.35f, 1.0f);
     }
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    // 1. position camera and apply world lighting, muzzle flash, and fog before drawing geometry
+    // 1. position camera and apply lantern, muzzle flash, and nearest mini-lights
     world_renderer.applyCamera(player, framebuffer_width, framebuffer_height);
-    lantern.applyLightingAndFog(player);
+    lantern.applyLightingAndFog(player, theme);
     weapon.applyMuzzleFlashLight(player);
+    light_manager.applyNearestLights(player);
 
-    // 2. draw 3d world geometry and enemies
+    // 2. draw 3d world geometry, glowing light fixtures, props, and rare entities
     world_renderer.drawFloorAndCeiling(game_map, texture_manager);
     world_renderer.drawMaze(game_map, texture_manager);
+    prop_manager.drawAll(texture_manager.getTexture(TextureId::wall));
+    light_manager.drawFixtures();
     enemy_manager.drawAll(player, lantern, texture_manager.getTexture(TextureId::enemy));
 
     // 3. disable fog before drawing first-person overlays and 2d hud
@@ -246,7 +282,7 @@ void GameEngine::renderFrame() {
     weapon.drawOverlay(framebuffer_width, framebuffer_height, player.getWalkBobPhase(), player.getWalkBobAmount());
 
     float ui_scale = static_cast<float>(framebuffer_width) / static_cast<float>(window_width > 0 ? window_width : 1);
-    bool is_victory = !player.isDead() && enemy_manager.countAlive() == 0;
+    bool is_victory = !player.isDead() && game_map.isExitAt(player.getX(), player.getZ());
     hud_renderer.draw(
         framebuffer_width,
         framebuffer_height,
@@ -270,17 +306,13 @@ void GameEngine::updateDemoScript(float delta_time) {
     input_state.clearAll();
     if (demo_elapsed < 1.2f) {
         input_state.setMoveForward(true);
-        player.rotateLook(35.0f * delta_time, 10.0f * std::sin(demo_elapsed * 2.5f) * delta_time);
+        player.rotateLook(12.0f * std::sin(demo_elapsed * 2.0f) * delta_time, 6.0f * std::sin(demo_elapsed * 2.5f) * delta_time);
     } else if (demo_elapsed < 2.2f) {
         input_state.setMoveForward(true);
-        input_state.setMoveRight(true);
-        player.rotateLook(-50.0f * delta_time, -8.0f * delta_time);
-        if (demo_shot_index == 1) {
-            fireWeapon();
-        }
+        player.rotateLook(-22.0f * delta_time, -4.0f * delta_time);
     } else {
         input_state.setMoveLeft(true);
-        player.rotateLook(25.0f * delta_time, 0.0f);
+        player.rotateLook(18.0f * delta_time, 0.0f);
     }
 
     // toggle minimap mid-demo so screenshots verify it visually

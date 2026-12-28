@@ -3,46 +3,84 @@
 // constructor
 
 // GameMap::GameMap()
-// └── initializes the grid with solid walls before the first generate call
-GameMap::GameMap() : grid{} {
+// └── initializes all cells as solid walls until generate is called
+GameMap::GameMap() : grid{}, active_theme{} {
     for (int cell_z = 0; cell_z < map_height; cell_z++) {
         for (int cell_x = 0; cell_x < map_width; cell_x++) {
-            // start safely closed everywhere
-            grid[cell_z][cell_x] = 1;
+            grid[cell_z][cell_x] = {CellType::wall, 0.0f, wall_height, 0};
         }
     }
 }
 
 // generation method
 
-// void GameMap::generate()
-// └── asks the map generator to build a fresh connected maze
-void GameMap::generate() {
-    generator.generate(grid);
+// void GameMap::generate(...)
+// └── asks MapGenerator to build a fresh map using the chosen theme
+void GameMap::generate(const MapTheme &theme, LightManager &light_manager, PropManager &prop_manager) {
+    active_theme = theme;
+    generator.generate(grid, active_theme, light_manager, prop_manager);
 }
 
 // query methods
 
+// MapCell GameMap::getCell(int cell_x, int cell_z) const
+// └── returns the cell data or a solid wall cell if out of bounds
+MapCell GameMap::getCell(int cell_x, int cell_z) const {
+    if (cell_x < 0 || cell_x >= map_width || cell_z < 0 || cell_z >= map_height) {
+        return {CellType::wall, 0.0f, active_theme.base_ceiling_height, 0};
+    }
+    return grid[cell_z][cell_x];
+}
+
 // bool GameMap::isWall(int cell_x, int cell_z) const
-// └── returns true if the cell is out of bounds or contains a wall
+// └── returns true if the cell is out of bounds or contains a solid wall
 bool GameMap::isWall(int cell_x, int cell_z) const {
-    // treat anything outside the map as solid
     if (cell_x < 0 || cell_x >= map_width || cell_z < 0 || cell_z >= map_height) {
         return true;
     }
-
-    return grid[cell_z][cell_x] != 0;
+    return grid[cell_z][cell_x].type == CellType::wall;
 }
 
 // int GameMap::worldToCell(float world_coordinate) const
 // └── converts a world position to its grid index using floor rounding
 int GameMap::worldToCell(float world_coordinate) const {
-    // use floor so negative values round down instead of truncating toward zero
     return static_cast<int>(std::floor(world_coordinate / cell_size));
 }
 
+// float GameMap::getFloorHeightAt(float world_x, float world_z) const
+// └── returns exact walkable floor height, smoothly interpolating across directional ramps
+float GameMap::getFloorHeightAt(float world_x, float world_z) const {
+    int cell_x = worldToCell(world_x);
+    int cell_z = worldToCell(world_z);
+    MapCell cell = getCell(cell_x, cell_z);
+
+    if (cell.type == CellType::wall) {
+        return 0.0f;
+    }
+
+    // normalized 0..1 offset inside the current cell
+    float local_x = (world_x / cell_size) - static_cast<float>(cell_x);
+    float local_z = (world_z / cell_size) - static_cast<float>(cell_z);
+    float high_y = active_theme.upper_floor_height > 0.0f ? active_theme.upper_floor_height : 1.0f;
+
+    if (cell.type == CellType::ramp_north) {
+        return cell.floor_height + (1.0f - local_z) * high_y;
+    }
+    if (cell.type == CellType::ramp_south) {
+        return cell.floor_height + local_z * high_y;
+    }
+    if (cell.type == CellType::ramp_east) {
+        return cell.floor_height + local_x * high_y;
+    }
+    if (cell.type == CellType::ramp_west) {
+        return cell.floor_height + (1.0f - local_x) * high_y;
+    }
+
+    return cell.floor_height;
+}
+
 // bool GameMap::canStandAt(float world_x, float world_z, float radius) const
-// └── checks all four corners of a bounding box against map walls
+// └── checks all four corners of a bounding box against solid walls
 bool GameMap::canStandAt(float world_x, float world_z, float radius) const {
     return !isWall(worldToCell(world_x - radius), worldToCell(world_z - radius))
         && !isWall(worldToCell(world_x + radius), worldToCell(world_z - radius))
@@ -50,15 +88,35 @@ bool GameMap::canStandAt(float world_x, float world_z, float radius) const {
         && !isWall(worldToCell(world_x + radius), worldToCell(world_z + radius));
 }
 
+// bool GameMap::canStepTo(float current_floor_y, float world_x, float world_z, float radius) const
+// └── blocks walls and steep vertical ledges taller than max step height
+bool GameMap::canStepTo(float current_floor_y, float world_x, float world_z, float radius) const {
+    if (!canStandAt(world_x, world_z, radius)) {
+        return false;
+    }
+
+    float target_floor_y = getFloorHeightAt(world_x, world_z);
+    float max_step_up = 0.55f;
+    if (target_floor_y - current_floor_y > max_step_up) {
+        return false;
+    }
+    return true;
+}
+
+// bool GameMap::isExitAt(float world_x, float world_z) const
+// └── returns true when the player stands inside the map's exit portal tile
+bool GameMap::isExitAt(float world_x, float world_z) const {
+    MapCell cell = getCell(worldToCell(world_x), worldToCell(world_z));
+    return cell.type == CellType::exit_portal;
+}
+
 // bool GameMap::hasLineOfSight(float start_x, float start_z, float end_x, float end_z) const
 // └── marches along a segment and returns false if any wall blocks the view
 bool GameMap::hasLineOfSight(float start_x, float start_z, float end_x, float end_z) const {
-    // compute direction vector and total length
     float delta_x = end_x - start_x;
     float delta_z = end_z - start_z;
     float distance = std::sqrt(delta_x * delta_x + delta_z * delta_z);
 
-    // sample at quarter-cell increments so thin corners are not skipped
     int step_count = static_cast<int>(distance / (cell_size * 0.25f)) + 1;
     for (int step = 1; step < step_count; step++) {
         float ratio = static_cast<float>(step) / static_cast<float>(step_count);
@@ -71,4 +129,10 @@ bool GameMap::hasLineOfSight(float start_x, float start_z, float end_x, float en
     }
 
     return true;
+}
+
+// const MapTheme &GameMap::getActiveTheme() const
+// └── returns the active theme used to generate this map
+const MapTheme &GameMap::getActiveTheme() const {
+    return active_theme;
 }

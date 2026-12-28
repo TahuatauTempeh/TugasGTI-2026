@@ -40,29 +40,28 @@ void Lantern::update(float delta_time) {
 
 // rendering methods
 
-// void Lantern::applyLightingAndFog(const Player &player) const
-// └── configures world light0, color material, and linear fog before drawing geometry
-void Lantern::applyLightingAndFog(const Player &player) const {
+// void Lantern::applyLightingAndFog(const Player &player, const MapTheme &theme) const
+// └── configures world light0, theme ambient, color material, and theme fog
+void Lantern::applyLightingAndFog(const Player &player, const MapTheme &theme) const {
     glEnable(GL_LIGHTING);
     glEnable(GL_NORMALIZE);
     glEnable(GL_COLOR_MATERIAL);
     glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
 
-    // subtle default material sheen
-    GLfloat material_specular[4] = {0.1f, 0.1f, 0.1f, 1.0f};
+    GLfloat material_specular[4] = {0.08f, 0.08f, 0.07f, 1.0f};
     glMaterialfv(GL_FRONT, GL_SPECULAR, material_specular);
     glMateriali(GL_FRONT, GL_SHININESS, 4);
 
-    // keep global ambient very dark for backrooms atmosphere
+    // use theme ambient color so liminal offices have soft base visibility even with lantern off
+    float ambient_scale = is_enabled ? 1.0f : 0.45f;
     GLfloat global_ambient[4] = {
-        is_enabled ? 0.06f : 0.01f,
-        is_enabled ? 0.05f : 0.01f,
-        is_enabled ? 0.04f : 0.015f,
+        theme.ambient_color[0] * ambient_scale,
+        theme.ambient_color[1] * ambient_scale,
+        theme.ambient_color[2] * ambient_scale,
         1.0f
     };
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, global_ambient);
 
-    // keep the point light directly at the player so it never clips inside walls
     GLfloat light_position[4] = {
         player.getX(),
         player.getY() + 0.25f,
@@ -74,32 +73,25 @@ void Lantern::applyLightingAndFog(const Player &player) const {
     glLightfv(GL_LIGHT0, GL_POSITION, light_position);
 
     if (is_enabled) {
-        // gentle layered sine waves simulate a real flickering flame
-        float flicker = 0.85f + 0.15f * std::sin(flicker_time * 3.5f) * std::cos(flicker_time * 7.3f);
+        float flicker = 0.88f + 0.12f * std::sin(flicker_time * 3.5f) * std::cos(flicker_time * 7.3f);
         GLfloat diffuse_on[4] = {
-            1.0f * flicker * base_brightness,
-            0.88f * flicker * base_brightness,
-            0.55f * flicker * base_brightness,
+            0.85f * flicker * base_brightness,
+            0.78f * flicker * base_brightness,
+            0.52f * flicker * base_brightness,
             1.0f
         };
-        GLfloat specular_on[4] = {
-            0.4f * flicker,
-            0.3f * flicker,
-            0.15f * flicker,
-            1.0f
-        };
-        GLfloat ambient_on[4] = {0.06f, 0.05f, 0.03f, 1.0f};
+        GLfloat specular_on[4] = {0.25f * flicker, 0.2f * flicker, 0.1f * flicker, 1.0f};
+        GLfloat ambient_on[4] = {0.04f, 0.035f, 0.02f, 1.0f};
 
         glLightfv(GL_LIGHT0, GL_DIFFUSE, diffuse_on);
         glLightfv(GL_LIGHT0, GL_SPECULAR, specular_on);
         glLightfv(GL_LIGHT0, GL_AMBIENT, ambient_on);
 
-        glLightf(GL_LIGHT0, GL_CONSTANT_ATTENUATION, 0.55f);
+        glLightf(GL_LIGHT0, GL_CONSTANT_ATTENUATION, 0.6f);
         glLightf(GL_LIGHT0, GL_LINEAR_ATTENUATION, 1.1f / light_range);
         glLightf(GL_LIGHT0, GL_QUADRATIC_ATTENUATION, 0.9f / (light_range * light_range));
     } else {
-        // faint cool glow when the lantern is toggled off
-        GLfloat diffuse_off[4] = {0.06f, 0.07f, 0.11f, 1.0f};
+        GLfloat diffuse_off[4] = {0.05f, 0.06f, 0.09f, 1.0f};
         GLfloat specular_off[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         GLfloat ambient_off[4] = {0.01f, 0.01f, 0.02f, 1.0f};
 
@@ -112,19 +104,17 @@ void Lantern::applyLightingAndFog(const Player &player) const {
         glLightf(GL_LIGHT0, GL_QUADRATIC_ATTENUATION, 0.15f);
     }
 
-    glDisable(GL_LIGHT1);
-
-    // configure distance fog matching the lantern radius
+    // configure theme-matched distance fog
     glEnable(GL_FOG);
-    GLfloat fog_color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    GLfloat fog_color[4] = {theme.fog_color[0], theme.fog_color[1], theme.fog_color[2], 1.0f};
     glFogfv(GL_FOG_COLOR, fog_color);
     glFogi(GL_FOG_MODE, GL_LINEAR);
     if (is_enabled) {
-        glFogf(GL_FOG_START, 3.0f);
-        glFogf(GL_FOG_END, 15.0f);
+        glFogf(GL_FOG_START, theme.fog_start);
+        glFogf(GL_FOG_END, theme.fog_end);
     } else {
-        glFogf(GL_FOG_START, 0.5f);
-        glFogf(GL_FOG_END, 3.0f);
+        glFogf(GL_FOG_START, std::max(1.5f, theme.fog_start * 0.45f));
+        glFogf(GL_FOG_END, std::max(6.0f, theme.fog_end * 0.55f));
     }
 }
 

@@ -3,16 +3,14 @@
 // camera and world rendering methods
 
 // void WorldRenderer::applyCamera(const Player &player, int window_width, int window_height) const
-// └── sets up perspective projection and positions the camera using yaw and pitch angles
+// └── sets up perspective projection and positions the camera using yaw, pitch, and head-bob
 void WorldRenderer::applyCamera(const Player &player, int window_width, int window_height) const {
     float yaw_radians = degreesToRadians(player.getYawAngle());
     float pitch_radians = degreesToRadians(player.getPitchAngle());
     float cos_pitch = std::cos(pitch_radians);
 
-    // subtle vertical head-bob while walking
     float eye_y = player.getY() + std::sin(player.getWalkBobPhase() * 2.0f) * 0.035f * player.getWalkBobAmount();
 
-    // build the 3d look-at target one unit ahead along the view vector
     float look_x = player.getX() + std::cos(yaw_radians) * cos_pitch;
     float look_y = eye_y + std::sin(pitch_radians);
     float look_z = player.getZ() + std::sin(yaw_radians) * cos_pitch;
@@ -28,68 +26,45 @@ void WorldRenderer::applyCamera(const Player &player, int window_width, int wind
 }
 
 // void WorldRenderer::drawFloorAndCeiling(const GameMap &game_map, const TextureManager &texture_manager) const
-// └── draws per-cell floor and ceiling quads so fixed-function point lighting illuminates them
+// └── draws per-cell floors, ramps, step risers, ceilings, ceiling drop walls, and exit portal
 void WorldRenderer::drawFloorAndCeiling(const GameMap &game_map, const TextureManager &texture_manager) const {
     glEnable(GL_TEXTURE_2D);
     glColor3f(1.0f, 1.0f, 1.0f);
 
-    // draw floor tiles only on open cells
+    // pass 1: walkable floors, sloped ramps, and step risers
     glBindTexture(GL_TEXTURE_2D, texture_manager.getTexture(TextureId::floor));
-    glNormal3f(0.0f, 1.0f, 0.0f);
-    glBegin(GL_QUADS);
     for (int cell_z = 0; cell_z < map_height; cell_z++) {
         for (int cell_x = 0; cell_x < map_width; cell_x++) {
-            if (game_map.isWall(cell_x, cell_z)) {
-                continue;
+            if (!game_map.isWall(cell_x, cell_z)) {
+                drawFloorAndRiser(game_map, cell_x, cell_z);
             }
-            float min_x = static_cast<float>(cell_x) * cell_size;
-            float max_x = min_x + cell_size;
-            float min_z = static_cast<float>(cell_z) * cell_size;
-            float max_z = min_z + cell_size;
-
-            glTexCoord2f(0.0f, 0.0f);
-            glVertex3f(min_x, 0.0f, min_z);
-            glTexCoord2f(1.0f, 0.0f);
-            glVertex3f(max_x, 0.0f, min_z);
-            glTexCoord2f(1.0f, 1.0f);
-            glVertex3f(max_x, 0.0f, max_z);
-            glTexCoord2f(0.0f, 1.0f);
-            glVertex3f(min_x, 0.0f, max_z);
         }
     }
-    glEnd();
 
-    // draw ceiling tiles only on open cells
+    // pass 2: variable-height ceilings and vertical drop walls between low and tall rooms
     glBindTexture(GL_TEXTURE_2D, texture_manager.getTexture(TextureId::ceiling));
-    glNormal3f(0.0f, -1.0f, 0.0f);
-    glBegin(GL_QUADS);
     for (int cell_z = 0; cell_z < map_height; cell_z++) {
         for (int cell_x = 0; cell_x < map_width; cell_x++) {
-            if (game_map.isWall(cell_x, cell_z)) {
-                continue;
+            if (!game_map.isWall(cell_x, cell_z)) {
+                drawCeilingAndDrops(game_map, cell_x, cell_z);
             }
-            float min_x = static_cast<float>(cell_x) * cell_size;
-            float max_x = min_x + cell_size;
-            float min_z = static_cast<float>(cell_z) * cell_size;
-            float max_z = min_z + cell_size;
-
-            glTexCoord2f(0.0f, 0.0f);
-            glVertex3f(min_x, wall_height, min_z);
-            glTexCoord2f(1.0f, 0.0f);
-            glVertex3f(max_x, wall_height, min_z);
-            glTexCoord2f(1.0f, 1.0f);
-            glVertex3f(max_x, wall_height, max_z);
-            glTexCoord2f(0.0f, 1.0f);
-            glVertex3f(min_x, wall_height, max_z);
         }
     }
-    glEnd();
 
     glDisable(GL_TEXTURE_2D);
+
+    // pass 3: glowing exit portal marker
+    for (int cell_z = 0; cell_z < map_height; cell_z++) {
+        for (int cell_x = 0; cell_x < map_width; cell_x++) {
+            if (game_map.getCell(cell_x, cell_z).type == CellType::exit_portal) {
+                drawExitPortal(game_map, cell_x, cell_z);
+            }
+        }
+    }
 }
 
 // void WorldRenderer::drawMaze(const GameMap &game_map, const TextureManager &texture_manager) const
-// └── iterates the grid and draws exposed vertical faces for every solid wall cell
+// └── draws exposed vertical wall faces matching the taller neighboring ceiling height
 void WorldRenderer::drawMaze(const GameMap &game_map, const TextureManager &texture_manager) const {
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, texture_manager.getTexture(TextureId::wall));
@@ -98,7 +73,7 @@ void WorldRenderer::drawMaze(const GameMap &game_map, const TextureManager &text
     for (int cell_z = 0; cell_z < map_height; cell_z++) {
         for (int cell_x = 0; cell_x < map_width; cell_x++) {
             if (game_map.isWall(cell_x, cell_z)) {
-                drawWallCube(game_map, cell_x, cell_z);
+                drawWallFaces(game_map, cell_x, cell_z);
             }
         }
     }
@@ -106,75 +81,270 @@ void WorldRenderer::drawMaze(const GameMap &game_map, const TextureManager &text
     glDisable(GL_TEXTURE_2D);
 }
 
-// private helper
+// private helpers
 
-// void WorldRenderer::drawWallCube(const GameMap &game_map, int cell_x, int cell_z) const
-// └── draws only the exposed side faces of a wall cell and skips the top to avoid z-fighting
-void WorldRenderer::drawWallCube(const GameMap &game_map, int cell_x, int cell_z) const {
+// void WorldRenderer::drawFloorAndRiser(const GameMap &game_map, int cell_x, int cell_z) const
+// └── draws a flat floor tile or sloped ramp plus vertical risers beside lower neighbors
+void WorldRenderer::drawFloorAndRiser(const GameMap &game_map, int cell_x, int cell_z) const {
+    MapCell cell = game_map.getCell(cell_x, cell_z);
     float min_x = static_cast<float>(cell_x) * cell_size;
     float max_x = min_x + cell_size;
     float min_z = static_cast<float>(cell_z) * cell_size;
     float max_z = min_z + cell_size;
-    float bottom_y = 0.0f;
-    float top_y = wall_height;
+
+    float high_y = game_map.getActiveTheme().upper_floor_height > 0.0f
+        ? game_map.getActiveTheme().upper_floor_height
+        : 1.0f;
+
+    // determine corner heights for flat floors vs directional ramps
+    float y_nw = cell.floor_height;
+    float y_ne = cell.floor_height;
+    float y_se = cell.floor_height;
+    float y_sw = cell.floor_height;
+
+    if (cell.type == CellType::ramp_north) {
+        y_nw += high_y;
+        y_ne += high_y;
+        glNormal3f(0.0f, 0.92f, 0.38f);
+    } else if (cell.type == CellType::ramp_south) {
+        y_sw += high_y;
+        y_se += high_y;
+        glNormal3f(0.0f, 0.92f, -0.38f);
+    } else if (cell.type == CellType::ramp_east) {
+        y_ne += high_y;
+        y_se += high_y;
+        glNormal3f(-0.38f, 0.92f, 0.0f);
+    } else if (cell.type == CellType::ramp_west) {
+        y_nw += high_y;
+        y_sw += high_y;
+        glNormal3f(0.38f, 0.92f, 0.0f);
+    } else {
+        glNormal3f(0.0f, 1.0f, 0.0f);
+    }
+
+    glBegin(GL_QUADS);
+    glTexCoord2f(0.0f, 0.0f);
+    glVertex3f(min_x, y_nw, min_z);
+    glTexCoord2f(1.0f, 0.0f);
+    glVertex3f(max_x, y_ne, min_z);
+    glTexCoord2f(1.0f, 1.0f);
+    glVertex3f(max_x, y_se, max_z);
+    glTexCoord2f(0.0f, 1.0f);
+    glVertex3f(min_x, y_sw, max_z);
+    glEnd();
+
+    // draw triangular side skirts on ramps so lower neighbors never peek underneath
+    bool is_ramp = (cell.type == CellType::ramp_north || cell.type == CellType::ramp_south
+        || cell.type == CellType::ramp_east || cell.type == CellType::ramp_west);
+    if (is_ramp) {
+        if (!game_map.isWall(cell_x - 1, cell_z) && game_map.getCell(cell_x - 1, cell_z).floor_height < 0.05f) {
+            glBegin(GL_TRIANGLES);
+            glNormal3f(-1.0f, 0.0f, 0.0f);
+            glTexCoord2f(0.0f, 0.0f);
+            glVertex3f(min_x, 0.0f, min_z);
+            glTexCoord2f(1.0f, 0.0f);
+            glVertex3f(min_x, 0.0f, max_z);
+            glTexCoord2f(0.5f, 0.5f);
+            glVertex3f(min_x, std::max(y_nw, y_sw), y_nw > y_sw ? min_z : max_z);
+            glEnd();
+        }
+        if (!game_map.isWall(cell_x + 1, cell_z) && game_map.getCell(cell_x + 1, cell_z).floor_height < 0.05f) {
+            glBegin(GL_TRIANGLES);
+            glNormal3f(1.0f, 0.0f, 0.0f);
+            glTexCoord2f(0.0f, 0.0f);
+            glVertex3f(max_x, 0.0f, max_z);
+            glTexCoord2f(1.0f, 0.0f);
+            glVertex3f(max_x, 0.0f, min_z);
+            glTexCoord2f(0.5f, 0.5f);
+            glVertex3f(max_x, std::max(y_ne, y_se), y_ne > y_se ? min_z : max_z);
+            glEnd();
+        }
+    }
+
+    // draw vertical step risers where an elevated cell borders a lower open tile
+    if (cell.floor_height > 0.05f) {
+        auto drawRiser = [&](int nx, int nz, float ax, float az, float bx, float bz, float norm_x, float norm_z) {
+            if (game_map.isWall(nx, nz)) {
+                return;
+            }
+            MapCell neighbor = game_map.getCell(nx, nz);
+            if (neighbor.type == CellType::ramp_north || neighbor.type == CellType::ramp_south
+                || neighbor.type == CellType::ramp_east || neighbor.type == CellType::ramp_west) {
+                return;
+            }
+            if (neighbor.floor_height < cell.floor_height - 0.05f) {
+                glBegin(GL_QUADS);
+                glNormal3f(norm_x, 0.0f, norm_z);
+                glTexCoord2f(0.0f, 0.0f);
+                glVertex3f(ax, neighbor.floor_height, az);
+                glTexCoord2f(1.0f, 0.0f);
+                glVertex3f(bx, neighbor.floor_height, bz);
+                glTexCoord2f(1.0f, 0.5f);
+                glVertex3f(bx, cell.floor_height, bz);
+                glTexCoord2f(0.0f, 0.5f);
+                glVertex3f(ax, cell.floor_height, az);
+                glEnd();
+            }
+        };
+
+        drawRiser(cell_x, cell_z - 1, min_x, min_z, max_x, min_z, 0.0f, -1.0f);
+        drawRiser(cell_x, cell_z + 1, max_x, max_z, min_x, max_z, 0.0f, 1.0f);
+        drawRiser(cell_x - 1, cell_z, min_x, max_z, min_x, min_z, -1.0f, 0.0f);
+        drawRiser(cell_x + 1, cell_z, max_x, min_z, max_x, max_z, 1.0f, 0.0f);
+    }
+}
+
+// void WorldRenderer::drawCeilingAndDrops(const GameMap &game_map, int cell_x, int cell_z) const
+// └── draws ceiling tile and seals vertical gaps where low corridors meet tall rooms
+void WorldRenderer::drawCeilingAndDrops(const GameMap &game_map, int cell_x, int cell_z) const {
+    MapCell cell = game_map.getCell(cell_x, cell_z);
+    float min_x = static_cast<float>(cell_x) * cell_size;
+    float max_x = min_x + cell_size;
+    float min_z = static_cast<float>(cell_z) * cell_size;
+    float max_z = min_z + cell_size;
+    float top_y = cell.ceiling_height;
+
+    glBegin(GL_QUADS);
+    glNormal3f(0.0f, -1.0f, 0.0f);
+    glTexCoord2f(0.0f, 0.0f);
+    glVertex3f(min_x, top_y, min_z);
+    glTexCoord2f(1.0f, 0.0f);
+    glVertex3f(max_x, top_y, min_z);
+    glTexCoord2f(1.0f, 1.0f);
+    glVertex3f(max_x, top_y, max_z);
+    glTexCoord2f(0.0f, 1.0f);
+    glVertex3f(min_x, top_y, max_z);
+    glEnd();
+
+    // seal vertical ceiling step between tall room and lower adjacent corridor
+    auto drawDrop = [&](int nx, int nz, float ax, float az, float bx, float bz, float norm_x, float norm_z) {
+        if (game_map.isWall(nx, nz)) {
+            return;
+        }
+        MapCell neighbor = game_map.getCell(nx, nz);
+        if (neighbor.ceiling_height < top_y - 0.05f) {
+            glBegin(GL_QUADS);
+            glNormal3f(norm_x, 0.0f, norm_z);
+            glTexCoord2f(0.0f, 0.0f);
+            glVertex3f(ax, neighbor.ceiling_height, az);
+            glTexCoord2f(1.0f, 0.0f);
+            glVertex3f(bx, neighbor.ceiling_height, bz);
+            glTexCoord2f(1.0f, 0.5f);
+            glVertex3f(bx, top_y, bz);
+            glTexCoord2f(0.0f, 0.5f);
+            glVertex3f(ax, top_y, az);
+            glEnd();
+        }
+    };
+
+    drawDrop(cell_x, cell_z - 1, min_x, min_z, max_x, min_z, 0.0f, 1.0f);
+    drawDrop(cell_x, cell_z + 1, max_x, max_z, min_x, max_z, 0.0f, -1.0f);
+    drawDrop(cell_x - 1, cell_z, min_x, max_z, min_x, min_z, 1.0f, 0.0f);
+    drawDrop(cell_x + 1, cell_z, max_x, min_z, max_x, max_z, -1.0f, 0.0f);
+}
+
+// void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_z) const
+// └── draws only exposed wall sides spanning from floor to the adjacent room ceiling
+void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_z) const {
+    float min_x = static_cast<float>(cell_x) * cell_size;
+    float max_x = min_x + cell_size;
+    float min_z = static_cast<float>(cell_z) * cell_size;
+    float max_z = min_z + cell_size;
 
     // north face (facing negative z)
     if (!game_map.isWall(cell_x, cell_z - 1)) {
+        float top_y = game_map.getCell(cell_x, cell_z - 1).ceiling_height;
         glBegin(GL_QUADS);
         glNormal3f(0.0f, 0.0f, -1.0f);
         glTexCoord2f(0.0f, 0.0f);
-        glVertex3f(min_x, bottom_y, min_z);
+        glVertex3f(min_x, 0.0f, min_z);
         glTexCoord2f(1.0f, 0.0f);
-        glVertex3f(max_x, bottom_y, min_z);
-        glTexCoord2f(1.0f, 1.0f);
+        glVertex3f(max_x, 0.0f, min_z);
+        glTexCoord2f(1.0f, top_y / wall_height);
         glVertex3f(max_x, top_y, min_z);
-        glTexCoord2f(0.0f, 1.0f);
+        glTexCoord2f(0.0f, top_y / wall_height);
         glVertex3f(min_x, top_y, min_z);
         glEnd();
     }
 
     // south face (facing positive z)
     if (!game_map.isWall(cell_x, cell_z + 1)) {
+        float top_y = game_map.getCell(cell_x, cell_z + 1).ceiling_height;
         glBegin(GL_QUADS);
         glNormal3f(0.0f, 0.0f, 1.0f);
         glTexCoord2f(0.0f, 0.0f);
-        glVertex3f(max_x, bottom_y, max_z);
+        glVertex3f(max_x, 0.0f, max_z);
         glTexCoord2f(1.0f, 0.0f);
-        glVertex3f(min_x, bottom_y, max_z);
-        glTexCoord2f(1.0f, 1.0f);
+        glVertex3f(min_x, 0.0f, max_z);
+        glTexCoord2f(1.0f, top_y / wall_height);
         glVertex3f(min_x, top_y, max_z);
-        glTexCoord2f(0.0f, 1.0f);
+        glTexCoord2f(0.0f, top_y / wall_height);
         glVertex3f(max_x, top_y, max_z);
         glEnd();
     }
 
     // west face (facing negative x)
     if (!game_map.isWall(cell_x - 1, cell_z)) {
+        float top_y = game_map.getCell(cell_x - 1, cell_z).ceiling_height;
         glBegin(GL_QUADS);
         glNormal3f(-1.0f, 0.0f, 0.0f);
         glTexCoord2f(0.0f, 0.0f);
-        glVertex3f(min_x, bottom_y, max_z);
+        glVertex3f(min_x, 0.0f, max_z);
         glTexCoord2f(1.0f, 0.0f);
-        glVertex3f(min_x, bottom_y, min_z);
-        glTexCoord2f(1.0f, 1.0f);
+        glVertex3f(min_x, 0.0f, min_z);
+        glTexCoord2f(1.0f, top_y / wall_height);
         glVertex3f(min_x, top_y, min_z);
-        glTexCoord2f(0.0f, 1.0f);
+        glTexCoord2f(0.0f, top_y / wall_height);
         glVertex3f(min_x, top_y, max_z);
         glEnd();
     }
 
     // east face (facing positive x)
     if (!game_map.isWall(cell_x + 1, cell_z)) {
+        float top_y = game_map.getCell(cell_x + 1, cell_z).ceiling_height;
         glBegin(GL_QUADS);
         glNormal3f(1.0f, 0.0f, 0.0f);
         glTexCoord2f(0.0f, 0.0f);
-        glVertex3f(max_x, bottom_y, min_z);
+        glVertex3f(max_x, 0.0f, min_z);
         glTexCoord2f(1.0f, 0.0f);
-        glVertex3f(max_x, bottom_y, max_z);
-        glTexCoord2f(1.0f, 1.0f);
+        glVertex3f(max_x, 0.0f, max_z);
+        glTexCoord2f(1.0f, top_y / wall_height);
         glVertex3f(max_x, top_y, max_z);
-        glTexCoord2f(0.0f, 1.0f);
+        glTexCoord2f(0.0f, top_y / wall_height);
         glVertex3f(max_x, top_y, min_z);
         glEnd();
     }
+}
+
+// void WorldRenderer::drawExitPortal(const GameMap &game_map, int cell_x, int cell_z) const
+// └── draws a glowing cyan floor pad and subtle beacon marking the level exit
+void WorldRenderer::drawExitPortal(const GameMap &game_map, int cell_x, int cell_z) const {
+    MapCell cell = game_map.getCell(cell_x, cell_z);
+    float center_x = (static_cast<float>(cell_x) + 0.5f) * cell_size;
+    float center_z = (static_cast<float>(cell_z) + 0.5f) * cell_size;
+    float floor_y = cell.floor_height + 0.03f;
+    float pad_half = cell_size * 0.35f;
+
+    glDisable(GL_LIGHTING);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    glColor4f(0.3f, 0.95f, 0.85f, 0.85f);
+    glBegin(GL_QUADS);
+    glVertex3f(center_x - pad_half, floor_y, center_z - pad_half);
+    glVertex3f(center_x + pad_half, floor_y, center_z - pad_half);
+    glVertex3f(center_x + pad_half, floor_y, center_z + pad_half);
+    glVertex3f(center_x - pad_half, floor_y, center_z + pad_half);
+    glEnd();
+
+    glColor4f(0.45f, 1.0f, 0.9f, 0.2f);
+    glBegin(GL_QUADS);
+    glVertex3f(center_x - 0.15f, floor_y, center_z);
+    glVertex3f(center_x + 0.15f, floor_y, center_z);
+    glVertex3f(center_x + 0.15f, cell.ceiling_height, center_z);
+    glVertex3f(center_x - 0.15f, cell.ceiling_height, center_z);
+    glEnd();
+
+    glDisable(GL_BLEND);
+    glEnable(GL_LIGHTING);
 }
