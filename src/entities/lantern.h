@@ -2,6 +2,7 @@
 
 #include "core/game_config.h"
 #include "entities/player.h"
+#include "world/map_theme.h"
 
 // manages the handheld flickering lantern light, world fog, and overlay model
 class Lantern {
@@ -26,6 +27,6 @@ public:
     void update(float delta_time);
 
     // rendering methods
-    void applyLightingAndFog(const Player &player) const;
+    void applyLightingAndFog(const Player &player, const MapTheme &theme) const;
     void drawOverlay(int viewport_width, int viewport_height, float bob_phase, float bob_amount) const;
 };

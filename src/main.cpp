@@ -9,9 +9,15 @@ int main(int argc, char **argv) {
 
     GameEngine game_engine;
 
-    // enable live scripted demo mode when requested for automated visual testing
-    if (argc >= 3 && std::strcmp(argv[1], "--demo-test") == 0) {
-        game_engine.enableDemoMode(argv[2]);
+    // parse optional --map <index> and --demo-test <output_dir> flags
+    for (int index = 1; index < argc; index++) {
+        if (std::strcmp(argv[index], "--map") == 0 && index + 1 < argc) {
+            game_engine.setThemeIndex(std::atoi(argv[index + 1]));
+            index++;
+        } else if (std::strcmp(argv[index], "--demo-test") == 0 && index + 1 < argc) {
+            game_engine.enableDemoMode(argv[index + 1]);
+            index++;
+        }
     }
 
     if (!game_engine.initialize()) {

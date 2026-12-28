@@ -19,7 +19,9 @@ GameEngine::GameEngine()
       demo_mode(false),
       demo_elapsed(0.0f),
       demo_shot_index(0),
-      skip_fps_sample(false) {
+      skip_fps_sample(false),
+      current_theme_index(0),
+      manual_theme_selected(false) {
 }
 
 // GameEngine::~GameEngine()
@@ -41,6 +43,18 @@ void GameEngine::enableDemoMode(const std::string &output_dir) {
     demo_output_dir = output_dir;
     demo_elapsed = 0.0f;
     demo_shot_index = 0;
+}
+
+// void GameEngine::setThemeIndex(int index)
+// └── selects a specific map theme (disables random startup pick when set via --map)
+void GameEngine::setThemeIndex(int index) {
+    int count = theme_registry.getThemeCount();
+    if (count <= 0) {
+        current_theme_index = 0;
+        return;
+    }
+    current_theme_index = ((index % count) + count) % count;
+    manual_theme_selected = true;
 }
 
 // bool GameEngine::initialize()
@@ -83,6 +97,9 @@ bool GameEngine::initialize() {
     glEnable(GL_NORMALIZE);
 
     texture_manager.loadAll();
+    if (!manual_theme_selected) {
+        selectRandomTheme(false);
+    }
     resetGame();
 
     if (demo_mode) {
@@ -93,28 +110,60 @@ bool GameEngine::initialize() {
 }
 
 // void GameEngine::resetGame()
-// └── resets player, weapon, lantern, input, map, enemies, and mouse lock for a fresh run
+// └── resets player, weapon, lantern, input, map, lights, props, and rare entities
 void GameEngine::resetGame() {
+    const MapTheme &theme = theme_registry.getTheme(current_theme_index);
+
     input_state.clearAll();
     player.reset();
     weapon.reset();
     lantern.reset();
     hit_marker_timer = 0.0f;
-    game_map.generate();
 
-    // orient the player toward the first open corridor adjacent to the spawn room
-    if (!game_map.isWall(3, 1)) {
-        player.setYawAngle(0.0f);
-    } else if (!game_map.isWall(1, 3)) {
-        player.setYawAngle(90.0f);
-    } else if (!game_map.isWall(2, 3)) {
-        player.setYawAngle(65.0f);
-    } else {
-        player.setYawAngle(45.0f);
+    texture_manager.loadThemeTextures(theme);
+    game_map.generate(theme, light_manager, prop_manager);
+
+    // spawn in the first open tile inside the corner room with the longest sightline
+    float best_yaw = 0.0f;
+    int best_clear = -1;
+    int best_cell_x = 1;
+    int best_cell_z = 1;
+    const float candidate_yaws[4] = {0.0f, 90.0f, 180.0f, 270.0f};
+    const int dir_x[4] = {1, 0, -1, 0};
+    const int dir_z[4] = {0, 1, 0, -1};
+
+    for (int cell_z = 1; cell_z <= 2; cell_z++) {
+        for (int cell_x = 1; cell_x <= 2; cell_x++) {
+            if (game_map.isWall(cell_x, cell_z)) {
+                continue;
+            }
+            for (int index = 0; index < 4; index++) {
+                int clear_steps = 0;
+                for (int step = 1; step <= 14; step++) {
+                    if (game_map.isWall(cell_x + dir_x[index] * step, cell_z + dir_z[index] * step)) {
+                        break;
+                    }
+                    clear_steps++;
+                }
+                if (clear_steps > best_clear) {
+                    best_clear = clear_steps;
+                    best_yaw = candidate_yaws[index];
+                    best_cell_x = cell_x;
+                    best_cell_z = cell_z;
+                }
+            }
+        }
     }
 
-    enemy_manager.spawnEnemies(game_map, player);
-    if (!demo_mode) {
+    float spawn_x = (static_cast<float>(best_cell_x) + 0.5f) * cell_size;
+    float spawn_z = (static_cast<float>(best_cell_z) + 0.5f) * cell_size;
+    player.setPosition(spawn_x, spawn_z, game_map.getFloorHeightAt(spawn_x, spawn_z));
+    player.setYawAngle(best_yaw);
+
+    enemy_manager.spawnEnemies(game_map, prop_manager, player, theme.rare_enemy_count);
+    if (demo_mode) {
+        collectDemoViewpoints();
+    } else {
         setMouseCaptured(true);
     }
 }
@@ -173,9 +222,9 @@ void GameEngine::run() {
 // private helpers
 
 // bool GameEngine::isGameplayFrozen() const
-// └── returns true after death or victory so player and enemies stop moving
+// └── returns true only after death so players can keep exploring liminal maps freely
 bool GameEngine::isGameplayFrozen() const {
-    return player.isDead() || enemy_manager.countAlive() == 0;
+    return player.isDead();
 }
 
 // void GameEngine::fireWeapon()
@@ -199,10 +248,27 @@ void GameEngine::setMouseCaptured(bool captured) {
     }
 }
 
+// void GameEngine::selectRandomTheme(bool avoid_current)
+// └── rotates randomly across all registered maps, optionally skipping the current one
+void GameEngine::selectRandomTheme(bool avoid_current) {
+    int count = theme_registry.getThemeCount();
+    if (count <= 1) {
+        current_theme_index = 0;
+        return;
+    }
+
+    int next_index = std::rand() % count;
+    if (avoid_current && next_index == current_theme_index) {
+        next_index = (next_index + 1 + (std::rand() % (count - 1))) % count;
+    }
+    current_theme_index = next_index;
+}
+
 // void GameEngine::updateFrame(float delta_time)
-// └── advances simulation subsystems by delta_time seconds
+// └── advances simulation subsystems and rotates to a random map on reaching the exit
 void GameEngine::updateFrame(float delta_time) {
     lantern.update(delta_time);
+    light_manager.update(delta_time);
     weapon.update(delta_time);
     player.updateDamageFlash(delta_time);
 
@@ -214,31 +280,40 @@ void GameEngine::updateFrame(float delta_time) {
     }
 
     if (!isGameplayFrozen()) {
-        player.update(input_state, game_map, delta_time);
-        enemy_manager.updateAll(game_map, player, delta_time);
+        player.update(input_state, game_map, prop_manager, delta_time);
+        enemy_manager.updateAll(game_map, prop_manager, player, delta_time);
+
+        if (!demo_mode && game_map.isExitAt(player.getX(), player.getZ())) {
+            selectRandomTheme(true);
+            resetGame();
+        }
     }
 }
 
 // void GameEngine::renderFrame()
-// └── renders the 3d world with lantern lighting before overlays and hud
+// └── renders the 3d world with theme lighting, mini-lights, props, overlays, and hud
 void GameEngine::renderFrame() {
+    const MapTheme &theme = game_map.getActiveTheme();
     if (lantern.isEnabled()) {
-        glClearColor(0.05f, 0.04f, 0.03f, 1.0f);
+        glClearColor(theme.clear_color[0], theme.clear_color[1], theme.clear_color[2], 1.0f);
     } else {
-        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClearColor(theme.clear_color[0] * 0.22f, theme.clear_color[1] * 0.22f, theme.clear_color[2] * 0.22f, 1.0f);
     }
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    // 1. position camera and apply world lighting, muzzle flash, and fog before drawing geometry
+    // 1. position camera and apply lantern, muzzle flash, and nearest mini-lights
     world_renderer.applyCamera(player, framebuffer_width, framebuffer_height);
-    lantern.applyLightingAndFog(player);
+    lantern.applyLightingAndFog(player, theme);
     weapon.applyMuzzleFlashLight(player);
+    light_manager.applyNearestLights(player);
 
-    // 2. draw 3d world geometry and enemies
-    world_renderer.drawFloorAndCeiling(game_map, texture_manager);
-    world_renderer.drawMaze(game_map, texture_manager);
-    enemy_manager.drawAll(player, lantern, texture_manager.getTexture(TextureId::enemy));
+    // 2. draw 3d world geometry, glowing light fixtures, props, and rare entities
+    world_renderer.drawFloorAndCeiling(game_map, player, texture_manager);
+    world_renderer.drawMaze(game_map, player, texture_manager);
+    prop_manager.drawAll(texture_manager.getTexture(TextureId::wall), player);
+    light_manager.drawFixtures(player);
+    enemy_manager.drawAll(player, lantern, texture_manager);
 
     // 3. disable fog before drawing first-person overlays and 2d hud
     glDisable(GL_FOG);
@@ -246,7 +321,7 @@ void GameEngine::renderFrame() {
     weapon.drawOverlay(framebuffer_width, framebuffer_height, player.getWalkBobPhase(), player.getWalkBobAmount());
 
     float ui_scale = static_cast<float>(framebuffer_width) / static_cast<float>(window_width > 0 ? window_width : 1);
-    bool is_victory = !player.isDead() && enemy_manager.countAlive() == 0;
+    bool is_victory = !player.isDead() && game_map.isExitAt(player.getX(), player.getZ());
     hud_renderer.draw(
         framebuffer_width,
         framebuffer_height,
@@ -262,48 +337,183 @@ void GameEngine::renderFrame() {
     );
 }
 
-// void GameEngine::updateDemoScript(float delta_time)
-// └── drives a smooth scripted walkthrough simulating mouse look + wasd + shooting
-void GameEngine::updateDemoScript(float delta_time) {
-    demo_elapsed += delta_time;
+// void GameEngine::collectDemoViewpoints()
+// └── scans the generated map to find real atrium, hallway, ramp, and water/pit landmarks
+void GameEngine::collectDemoViewpoints() {
+    demo_viewpoints.clear();
 
-    input_state.clearAll();
-    if (demo_elapsed < 1.2f) {
-        input_state.setMoveForward(true);
-        player.rotateLook(35.0f * delta_time, 10.0f * std::sin(demo_elapsed * 2.5f) * delta_time);
-    } else if (demo_elapsed < 2.2f) {
-        input_state.setMoveForward(true);
-        input_state.setMoveRight(true);
-        player.rotateLook(-50.0f * delta_time, -8.0f * delta_time);
-        if (demo_shot_index == 1) {
-            fireWeapon();
+    // viewpoint 1: spawn view
+    demo_viewpoints.push_back({
+        player.getX(),
+        player.getZ(),
+        game_map.getFloorHeightAt(player.getX(), player.getZ()),
+        player.getYawAngle(),
+        0.0f,
+        "shot_1_spawn.ppm"
+    });
+
+    auto findOpenYaw = [&](int cell_x, int cell_z) -> float {
+        const float yaws[4] = {0.0f, 90.0f, 180.0f, 270.0f};
+        const int dx[4] = {1, 0, -1, 0};
+        const int dz[4] = {0, 1, 0, -1};
+        int best_clear = -1;
+        float best_yaw = 0.0f;
+        for (int dir = 0; dir < 4; dir++) {
+            int clear_steps = 0;
+            for (int step = 1; step <= 8; step++) {
+                if (game_map.isWall(cell_x + dx[dir] * step, cell_z + dz[dir] * step)) {
+                    break;
+                }
+                clear_steps++;
+            }
+            if (clear_steps > best_clear) {
+                best_clear = clear_steps;
+                best_yaw = yaws[dir];
+            }
         }
-    } else {
-        input_state.setMoveLeft(true);
-        player.rotateLook(25.0f * delta_time, 0.0f);
+        return best_yaw;
+    };
+
+    // viewpoint 2: open multi-story atrium room looking up at stacked balconies
+    bool found_atrium = false;
+    for (int z = 2; z < map_height - 2 && !found_atrium; z++) {
+        for (int x = 2; x < map_width - 2 && !found_atrium; x++) {
+            MapCell cell = game_map.getCell(x, z);
+            if (cell.type == CellType::floor && cell.section_id == 3 && cell.visible_upper_floors >= 5) {
+                float wx = (static_cast<float>(x) + 0.5f) * cell_size;
+                float wz = (static_cast<float>(z) + 0.5f) * cell_size;
+                if (!prop_manager.isBlockedByProp(wx, wz, player_collision_radius)) {
+                    demo_viewpoints.push_back({wx, wz, cell.floor_height, findOpenYaw(x, z), 38.0f, "shot_2_atrium_room.ppm"});
+                    found_atrium = true;
+                }
+            }
+        }
     }
 
-    // toggle minimap mid-demo so screenshots verify it visually
-    if (demo_shot_index == 0 && demo_elapsed >= 0.4f) {
-        saveScreenshotPpm((demo_output_dir + "/frame_1_start.ppm").c_str());
-        demo_shot_index = 1;
-    } else if (demo_shot_index == 1 && demo_elapsed >= 1.25f) {
-        hud_renderer.toggleMinimap();
-        fireWeapon();
-        demo_shot_index = 2;
-    } else if (demo_shot_index == 2 && demo_elapsed >= 1.32f) {
-        saveScreenshotPpm((demo_output_dir + "/frame_2_action_minimap.ppm").c_str());
-        demo_shot_index = 3;
-    } else if (demo_shot_index == 3 && demo_elapsed >= 2.2f) {
-        lantern.toggle();
-        demo_shot_index = 4;
-    } else if (demo_shot_index == 4 && demo_elapsed >= 2.35f) {
-        saveScreenshotPpm((demo_output_dir + "/frame_3_lantern_off.ppm").c_str());
-        lantern.toggle();
-        demo_shot_index = 5;
-    } else if (demo_shot_index == 5 && demo_elapsed >= 2.8f) {
-        saveScreenshotPpm((demo_output_dir + "/frame_4_final.ppm").c_str());
-        demo_shot_index = 6;
+    // viewpoint 3: open multi-story atrium hallway looking forward and up
+    bool found_hall = false;
+    for (int z = 2; z < map_height - 2 && !found_hall; z++) {
+        for (int x = 2; x < map_width - 2 && !found_hall; x++) {
+            MapCell cell = game_map.getCell(x, z);
+            if (cell.type == CellType::floor && cell.section_id == 0 && cell.visible_upper_floors >= 4) {
+                float wx = (static_cast<float>(x) + 0.5f) * cell_size;
+                float wz = (static_cast<float>(z) + 0.5f) * cell_size;
+                demo_viewpoints.push_back({wx, wz, cell.floor_height, findOpenYaw(x, z), 26.0f, "shot_3_atrium_hallway.ppm"});
+                found_hall = true;
+            }
+        }
+    }
+
+    // viewpoint 4: standing beside a ramp facing toward the sloped transition
+    bool found_ramp = false;
+    const int dx[4] = {1, 0, -1, 0};
+    const int dz[4] = {0, 1, 0, -1};
+    const float face_ramp_yaw[4] = {0.0f, 90.0f, 180.0f, 270.0f};
+    for (int z = 2; z < map_height - 2 && !found_ramp; z++) {
+        for (int x = 2; x < map_width - 2 && !found_ramp; x++) {
+            MapCell cell = game_map.getCell(x, z);
+            if (cell.type != CellType::floor) {
+                continue;
+            }
+            for (int dir = 0; dir < 4; dir++) {
+                MapCell neighbor = game_map.getCell(x + dx[dir], z + dz[dir]);
+                bool is_ramp = (neighbor.type == CellType::ramp_north || neighbor.type == CellType::ramp_south
+                    || neighbor.type == CellType::ramp_east || neighbor.type == CellType::ramp_west);
+                if (is_ramp) {
+                    float wx = (static_cast<float>(x) + 0.5f) * cell_size;
+                    float wz = (static_cast<float>(z) + 0.5f) * cell_size;
+                    if (!prop_manager.isBlockedByProp(wx, wz, player_collision_radius)) {
+                        demo_viewpoints.push_back({wx, wz, cell.floor_height, face_ramp_yaw[dir], -6.0f, "shot_4_ramps.ppm"});
+                        found_ramp = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // viewpoint 5: water pool room (map 3), or pit hole rim (map 2), or tall pillar hall (map 1)
+    bool found_feature = false;
+    for (int z = 2; z < map_height - 2 && !found_feature; z++) {
+        for (int x = 2; x < map_width - 2 && !found_feature; x++) {
+            MapCell cell = game_map.getCell(x, z);
+            if (cell.type == CellType::water) {
+                float wx = (static_cast<float>(x) + 0.5f) * cell_size;
+                float wz = (static_cast<float>(z) + 0.5f) * cell_size;
+                demo_viewpoints.push_back({wx, wz, cell.floor_height, findOpenYaw(x, z), -18.0f, "shot_5_feature.ppm"});
+                found_feature = true;
+            }
+        }
+    }
+    if (!found_feature) {
+        for (int z = 2; z < map_height - 2 && !found_feature; z++) {
+            for (int x = 2; x < map_width - 2 && !found_feature; x++) {
+                MapCell cell = game_map.getCell(x, z);
+                if (cell.type != CellType::floor) {
+                    continue;
+                }
+                for (int dir = 0; dir < 4; dir++) {
+                    if (game_map.getCell(x + dx[dir], z + dz[dir]).type == CellType::pit_hole) {
+                        float wx = (static_cast<float>(x) + 0.5f) * cell_size;
+                        float wz = (static_cast<float>(z) + 0.5f) * cell_size;
+                        demo_viewpoints.push_back({wx, wz, cell.floor_height, face_ramp_yaw[dir], -24.0f, "shot_5_feature.ppm"});
+                        found_feature = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if (!found_feature) {
+        for (int z = 2; z < map_height - 2 && !found_feature; z++) {
+            for (int x = 2; x < map_width - 2 && !found_feature; x++) {
+                MapCell cell = game_map.getCell(x, z);
+                if (cell.type == CellType::floor && cell.section_id == 1) {
+                    float wx = (static_cast<float>(x) + 0.5f) * cell_size;
+                    float wz = (static_cast<float>(z) + 0.5f) * cell_size;
+                    if (!prop_manager.isBlockedByProp(wx, wz, player_collision_radius)) {
+                        demo_viewpoints.push_back({wx, wz, cell.floor_height, findOpenYaw(x, z), 0.0f, "shot_5_feature.ppm"});
+                        found_feature = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// void GameEngine::updateDemoScript(float delta_time)
+// └── visits real map landmarks (spawn, atrium room, atrium hallway, ramp, water/pit) and saves shots
+void GameEngine::updateDemoScript(float delta_time) {
+    demo_elapsed += delta_time;
+    input_state.clearAll();
+
+    if (demo_viewpoints.empty()) {
+        return;
+    }
+
+    int slot = std::min(static_cast<int>(demo_elapsed / 0.55f), static_cast<int>(demo_viewpoints.size()) - 1);
+    const DemoViewpoint &vp = demo_viewpoints[static_cast<size_t>(slot)];
+
+    if (demo_shot_index == slot) {
+        // turn on minimap from shot 2 onward so radar stays checked across landmarks
+        if (slot == 1 && !hud_renderer.isMinimapVisible()) {
+            hud_renderer.toggleMinimap();
+        }
+        player.setPosition(vp.pos_x, vp.pos_z, vp.floor_y);
+        player.setYawAngle(vp.yaw_angle);
+        player.rotateLook(0.0f, vp.pitch_angle - player.getPitchAngle());
+    }
+
+    float time_in_slot = demo_elapsed - static_cast<float>(slot) * 0.55f;
+    if (slot == 0 && time_in_slot < 0.25f) {
+        input_state.setMoveForward(true);
+    } else {
+        player.rotateLook(12.0f * delta_time, 0.0f);
+    }
+
+    if (demo_shot_index == slot && time_in_slot >= 0.30f) {
+        saveScreenshotPpm((demo_output_dir + "/" + vp.file_name).c_str());
+        demo_shot_index++;
     }
 }
 
@@ -358,12 +568,18 @@ void GameEngine::handleKeyEvent(int key, int action) {
         setMouseCaptured(!is_mouse_captured);
     } else if (key == GLFW_KEY_R) {
         resetGame();
+    } else if (key == GLFW_KEY_LEFT_BRACKET) {
+        setThemeIndex(current_theme_index - 1);
+        resetGame();
+    } else if (key == GLFW_KEY_RIGHT_BRACKET) {
+        setThemeIndex(current_theme_index + 1);
+        resetGame();
     } else if (key == GLFW_KEY_F) {
         lantern.toggle();
     } else if (key == GLFW_KEY_M) {
         hud_renderer.toggleMinimap();
     } else if (key == GLFW_KEY_SPACE && !isGameplayFrozen()) {
-        fireWeapon();
+        player.jump();
     }
 }
 

@@ -7,9 +7,12 @@
 #include "entities/player.h"
 #include "entities/weapon.h"
 #include "rendering/hud_renderer.h"
+#include "rendering/light_manager.h"
 #include "rendering/texture_manager.h"
 #include "rendering/world_renderer.h"
 #include "world/game_map.h"
+#include "world/prop_manager.h"
+#include "world/theme_registry.h"
 
 // owns the glfw window, main delta_time loop, input callbacks, and all game subsystems
 class GameEngine {
@@ -34,14 +37,28 @@ private:
     float hit_marker_timer;
 
     // optional automated demo-test mode for live on-screen verification
+    struct DemoViewpoint {
+        float pos_x;
+        float pos_z;
+        float floor_y;
+        float yaw_angle;
+        float pitch_angle;
+        const char *file_name;
+    };
     bool demo_mode;
     std::string demo_output_dir;
     float demo_elapsed;
     int demo_shot_index;
     bool skip_fps_sample;
+    std::vector<DemoViewpoint> demo_viewpoints;
 
     // composed game subsystems
     InputState input_state;
+    ThemeRegistry theme_registry;
+    int current_theme_index;
+    bool manual_theme_selected;
+    LightManager light_manager;
+    PropManager prop_manager;
     GameMap game_map;
     Player player;
     Weapon weapon;
@@ -55,8 +72,10 @@ private:
     bool isGameplayFrozen() const;
     void fireWeapon();
     void setMouseCaptured(bool captured);
+    void selectRandomTheme(bool avoid_current);
     void updateFrame(float delta_time);
     void renderFrame();
+    void collectDemoViewpoints();
     void updateDemoScript(float delta_time);
     void saveScreenshotPpm(const char *file_path) const;
 
@@ -86,6 +105,7 @@ public:
 
     // lifecycle and configuration methods
     void enableDemoMode(const std::string &output_dir);
+    void setThemeIndex(int index);
     bool initialize();
     void resetGame();
     void run();
