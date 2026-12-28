@@ -58,7 +58,7 @@ constexpr float enemy_move_speed = 5.5f;
 constexpr float enemy_sight_range = 10.0f;
 constexpr float enemy_attack_range = 0.8f;
 constexpr float enemy_attack_cooldown = 1.5f;
-constexpr float enemy_collision_radius = 0.35f;
+constexpr float enemy_collision_radius = 0.55f;
 constexpr float enemy_death_duration = 1.5f;
 constexpr float enemy_flash_decay = 6.0f;
 
@@ -67,8 +67,10 @@ enum class TextureId {
     wall = 0,
     floor = 1,
     ceiling = 2,
-    enemy = 3,
-    count = 4
+    enemy_stalker = 3,
+    enemy_lurker = 4,
+    enemy_phantom = 5,
+    count = 6
 };
 
 // angle helper

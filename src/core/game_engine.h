@@ -47,6 +47,7 @@ private:
     InputState input_state;
     ThemeRegistry theme_registry;
     int current_theme_index;
+    bool manual_theme_selected;
     LightManager light_manager;
     PropManager prop_manager;
     GameMap game_map;
@@ -62,6 +63,7 @@ private:
     bool isGameplayFrozen() const;
     void fireWeapon();
     void setMouseCaptured(bool captured);
+    void selectRandomTheme(bool avoid_current);
     void updateFrame(float delta_time);
     void renderFrame();
     void updateDemoScript(float delta_time);
@@ -93,6 +95,7 @@ public:
 
     // lifecycle and configuration methods
     void enableDemoMode(const std::string &output_dir);
+    void setThemeIndex(int index);
     bool initialize();
     void resetGame();
     void run();

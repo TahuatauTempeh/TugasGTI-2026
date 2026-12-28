@@ -15,12 +15,12 @@ core_sources := src/core/input_state.cpp \
 	src/entities/enemy.cpp \
 	src/entities/enemy_manager.cpp \
 	src/rendering/light_manager.cpp \
-	src/rendering/primitive_mesh.cpp
+	src/rendering/primitive_mesh.cpp \
+	src/rendering/texture_manager.cpp
 
 sources := src/main.cpp \
 	src/core/game_engine.cpp \
 	src/rendering/bitmap_font.cpp \
-	src/rendering/texture_manager.cpp \
 	src/rendering/world_renderer.cpp \
 	src/rendering/hud_renderer.cpp \
 	$(core_sources)

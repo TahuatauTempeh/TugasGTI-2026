@@ -26,8 +26,9 @@ private:
     // list of all props placed by the map generator
     std::vector<WorldProp> props;
 
-    // private rendering helper
+    // private rendering helpers
     void drawOfficePillar(const WorldProp &prop) const;
+    void drawGaragePillar(const WorldProp &prop) const;
 
 public:
     // management methods

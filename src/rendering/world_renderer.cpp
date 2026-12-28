@@ -260,9 +260,9 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
         glVertex3f(min_x, 0.0f, min_z);
         glTexCoord2f(1.0f, 0.0f);
         glVertex3f(max_x, 0.0f, min_z);
-        glTexCoord2f(1.0f, top_y / wall_height);
+        glTexCoord2f(1.0f, 1.0f);
         glVertex3f(max_x, top_y, min_z);
-        glTexCoord2f(0.0f, top_y / wall_height);
+        glTexCoord2f(0.0f, 1.0f);
         glVertex3f(min_x, top_y, min_z);
         glEnd();
     }
@@ -276,9 +276,9 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
         glVertex3f(max_x, 0.0f, max_z);
         glTexCoord2f(1.0f, 0.0f);
         glVertex3f(min_x, 0.0f, max_z);
-        glTexCoord2f(1.0f, top_y / wall_height);
+        glTexCoord2f(1.0f, 1.0f);
         glVertex3f(min_x, top_y, max_z);
-        glTexCoord2f(0.0f, top_y / wall_height);
+        glTexCoord2f(0.0f, 1.0f);
         glVertex3f(max_x, top_y, max_z);
         glEnd();
     }
@@ -292,9 +292,9 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
         glVertex3f(min_x, 0.0f, max_z);
         glTexCoord2f(1.0f, 0.0f);
         glVertex3f(min_x, 0.0f, min_z);
-        glTexCoord2f(1.0f, top_y / wall_height);
+        glTexCoord2f(1.0f, 1.0f);
         glVertex3f(min_x, top_y, min_z);
-        glTexCoord2f(0.0f, top_y / wall_height);
+        glTexCoord2f(0.0f, 1.0f);
         glVertex3f(min_x, top_y, max_z);
         glEnd();
     }
@@ -308,9 +308,9 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
         glVertex3f(max_x, 0.0f, min_z);
         glTexCoord2f(1.0f, 0.0f);
         glVertex3f(max_x, 0.0f, max_z);
-        glTexCoord2f(1.0f, top_y / wall_height);
+        glTexCoord2f(1.0f, 1.0f);
         glVertex3f(max_x, top_y, max_z);
-        glTexCoord2f(0.0f, top_y / wall_height);
+        glTexCoord2f(0.0f, 1.0f);
         glVertex3f(max_x, top_y, min_z);
         glEnd();
     }

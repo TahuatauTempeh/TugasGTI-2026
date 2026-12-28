@@ -52,10 +52,11 @@ src/
 └── main.cpp                    # entry point (also supports --demo-test <output_dir>)
 third_party/
 └── stb_image.h                 # single-header image loader
-Wall_sprite.png                 # wall texture
-Floor_sprite.png                # floor texture
-Ceiling_sprite.png              # ceiling texture
-Enemy_sprite.jpeg               # enemy sprite texture
+assets/
+└── Wall_sprite.png             # legacy wall texture
+└── Floor_sprite.png            # legacy floor texture
+└── Ceiling_sprite.png          # legacy ceiling texture
+└── Enemy_sprite.jpeg           # stalker entity sprite texture
 Makefile                        # build script for macos and linux
 compile.txt                     # manual compile commands
 ```

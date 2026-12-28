@@ -375,12 +375,12 @@ void MapGenerator::applyRoomSections(
                         continue;
                     }
                     WorldProp pillar{};
-                    pillar.type = PropType::office_pillar;
+                    pillar.type = (theme.theme_id == 1) ? PropType::garage_pillar : PropType::office_pillar;
                     pillar.pos_x = (static_cast<float>(cell_x) + 0.5f) * cell_size;
                     pillar.pos_y = grid[cell_z][cell_x].floor_height;
                     pillar.pos_z = (static_cast<float>(cell_z) + 0.5f) * cell_size;
                     pillar.height = grid[cell_z][cell_x].ceiling_height - pillar.pos_y;
-                    pillar.radius = 0.42f;
+                    pillar.radius = (theme.theme_id == 1) ? 0.48f : 0.42f;
                     pillar.rotation_y = 0.0f;
                     prop_manager.addProp(pillar);
                 }

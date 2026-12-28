@@ -12,6 +12,7 @@ private:
     // private helpers
     bool loadTexture(TextureId texture_id, const char *file_path);
     void uploadProceduralTexture(TextureId texture_id, ProceduralTextureStyle style);
+    void uploadEntitySprite(TextureId texture_id, bool is_phantom);
     unsigned int hashPixel(int x, int y, int seed) const;
 
 public:

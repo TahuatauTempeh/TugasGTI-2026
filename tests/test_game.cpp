@@ -19,84 +19,86 @@
 #include "world/theme_registry.h"
 
 // void testMapGenerationStress()
-// └── tests 100 random Map 1 seeds for borders, spawn, 100% reachability, lights, and exit
+// └── tests 100 random seeds for every registered theme (borders, spawn, 100% reachability, lights, exit)
 static void testMapGenerationStress() {
     ThemeRegistry registry;
-    const MapTheme &theme = registry.getTheme(0);
     GameMap game_map;
     LightManager light_manager;
     PropManager prop_manager;
 
-    for (int seed = 1; seed <= 100; seed++) {
-        std::srand(static_cast<unsigned int>(seed));
-        game_map.generate(theme, light_manager, prop_manager);
+    for (int theme_index = 0; theme_index < registry.getThemeCount(); theme_index++) {
+        const MapTheme &theme = registry.getTheme(theme_index);
+        for (int seed = 1; seed <= 100; seed++) {
+            std::srand(static_cast<unsigned int>(seed + theme_index * 1000));
+            game_map.generate(theme, light_manager, prop_manager);
 
-        // outer borders must all be solid walls
-        for (int cell_x = 0; cell_x < map_width; cell_x++) {
-            assert(game_map.isWall(cell_x, 0));
-            assert(game_map.isWall(cell_x, map_height - 1));
-        }
-        for (int cell_z = 0; cell_z < map_height; cell_z++) {
-            assert(game_map.isWall(0, cell_z));
-            assert(game_map.isWall(map_width - 1, cell_z));
-        }
-
-        // spawn room (1,1)..(2,2) must always be open
-        assert(!game_map.isWall(1, 1));
-        assert(!game_map.isWall(2, 1));
-        assert(!game_map.isWall(1, 2));
-        assert(!game_map.isWall(2, 2));
-
-        // must place mini lights and an exit portal
-        assert(light_manager.getLightCount() > 0);
-        int exit_count = 0;
-
-        // bfs from spawn must reach every open tile in the map
-        bool visited[map_height][map_width] = {};
-        std::queue<std::pair<int, int>> queue;
-        queue.push({1, 1});
-        visited[1][1] = true;
-
-        const int step_x[4] = {1, -1, 0, 0};
-        const int step_z[4] = {0, 0, 1, -1};
-        int reachable_count = 1;
-
-        while (!queue.empty()) {
-            auto current = queue.front();
-            queue.pop();
-            for (int direction = 0; direction < 4; direction++) {
-                int next_x = current.first + step_x[direction];
-                int next_z = current.second + step_z[direction];
-                if (next_x < 0 || next_x >= map_width || next_z < 0 || next_z >= map_height) {
-                    continue;
-                }
-                if (game_map.isWall(next_x, next_z) || visited[next_z][next_x]) {
-                    continue;
-                }
-                visited[next_z][next_x] = true;
-                queue.push({next_x, next_z});
-                reachable_count++;
-            }
-        }
-
-        int total_open_count = 0;
-        for (int cell_z = 0; cell_z < map_height; cell_z++) {
+            // outer borders must all be solid walls
             for (int cell_x = 0; cell_x < map_width; cell_x++) {
-                MapCell cell = game_map.getCell(cell_x, cell_z);
-                if (cell.type != CellType::wall) {
-                    total_open_count++;
-                }
-                if (cell.type == CellType::exit_portal) {
-                    exit_count++;
+                assert(game_map.isWall(cell_x, 0));
+                assert(game_map.isWall(cell_x, map_height - 1));
+            }
+            for (int cell_z = 0; cell_z < map_height; cell_z++) {
+                assert(game_map.isWall(0, cell_z));
+                assert(game_map.isWall(map_width - 1, cell_z));
+            }
+
+            // spawn room (1,1)..(2,2) must always be open
+            assert(!game_map.isWall(1, 1));
+            assert(!game_map.isWall(2, 1));
+            assert(!game_map.isWall(1, 2));
+            assert(!game_map.isWall(2, 2));
+
+            // must place mini lights and a single exit portal
+            assert(light_manager.getLightCount() > 0);
+            int exit_count = 0;
+
+            // bfs from spawn must reach every open tile in the map
+            bool visited[map_height][map_width] = {};
+            std::queue<std::pair<int, int>> queue;
+            queue.push({1, 1});
+            visited[1][1] = true;
+
+            const int step_x[4] = {1, -1, 0, 0};
+            const int step_z[4] = {0, 0, 1, -1};
+            int reachable_count = 1;
+
+            while (!queue.empty()) {
+                auto current = queue.front();
+                queue.pop();
+                for (int direction = 0; direction < 4; direction++) {
+                    int next_x = current.first + step_x[direction];
+                    int next_z = current.second + step_z[direction];
+                    if (next_x < 0 || next_x >= map_width || next_z < 0 || next_z >= map_height) {
+                        continue;
+                    }
+                    if (game_map.isWall(next_x, next_z) || visited[next_z][next_x]) {
+                        continue;
+                    }
+                    visited[next_z][next_x] = true;
+                    queue.push({next_x, next_z});
+                    reachable_count++;
                 }
             }
-        }
 
-        assert(reachable_count == total_open_count);
-        assert(exit_count == 1);
+            int total_open_count = 0;
+            for (int cell_z = 0; cell_z < map_height; cell_z++) {
+                for (int cell_x = 0; cell_x < map_width; cell_x++) {
+                    MapCell cell = game_map.getCell(cell_x, cell_z);
+                    if (cell.type != CellType::wall) {
+                        total_open_count++;
+                    }
+                    if (cell.type == CellType::exit_portal) {
+                        exit_count++;
+                    }
+                }
+            }
+
+            assert(reachable_count == total_open_count);
+            assert(exit_count == 1);
+        }
     }
 
-    std::printf("[PASS] testMapGenerationStress (100 seeds)\n");
+    std::printf("[PASS] testMapGenerationStress (%d themes x 100 seeds)\n", registry.getThemeCount());
 }
 
 // void testGameMapQueriesAndProps()
@@ -245,39 +247,48 @@ static void testRareEntitiesAndAI() {
     player.reset();
 
     EnemyManager manager;
-    manager.spawnEnemies(game_map, player, theme.rare_enemy_count);
+    manager.spawnEnemies(game_map, prop_manager, player, theme.rare_enemy_count);
 
     assert(manager.countTotal() > 0);
     assert(manager.countTotal() <= theme.rare_enemy_count);
     assert(manager.countAlive() == manager.countTotal());
 
     std::set<std::pair<int, int>> seen_cells;
+    std::set<int> seen_types;
     float min_distance = 6.0f * cell_size;
     for (const Enemy &enemy : manager.getEnemies()) {
         int cell_x = game_map.worldToCell(enemy.getX());
         int cell_z = game_map.worldToCell(enemy.getZ());
         assert(!game_map.isWall(cell_x, cell_z));
+        // guarantee spawned entities never clip into walls or solid props
+        assert(game_map.canStandAt(enemy.getX(), enemy.getZ(), enemy_collision_radius));
+        assert(!prop_manager.isBlockedByProp(enemy.getX(), enemy.getZ(), enemy_collision_radius));
         assert(seen_cells.find({cell_x, cell_z}) == seen_cells.end());
         seen_cells.insert({cell_x, cell_z});
+        seen_types.insert(static_cast<int>(enemy.getType()));
 
         float delta_x = enemy.getX() - player.getX();
         float delta_z = enemy.getZ() - player.getZ();
         float distance = std::sqrt(delta_x * delta_x + delta_z * delta_z);
         assert(distance >= min_distance - 0.001f);
     }
+    if (manager.countTotal() >= 3) {
+        assert(seen_types.size() >= 3);
+    }
 
+    PropManager empty_props;
     Enemy test_enemy;
-    test_enemy.spawnAt(player.getX(), player.getZ() + 2.0f);
+    test_enemy.spawnAt(player.getX(), player.getZ() + 2.0f, 0.0f, EntityType::stalker);
     assert(test_enemy.getState() == EnemyState::idle);
-    test_enemy.update(game_map, player, 0.016f);
+    test_enemy.update(game_map, empty_props, player, 0.016f);
     assert(test_enemy.getState() == EnemyState::chase);
 
-    test_enemy.spawnAt(player.getX(), player.getZ() + 0.3f);
+    test_enemy.spawnAt(player.getX(), player.getZ() + 0.3f, 0.0f, EntityType::lurker);
     int health_before = player.getHealth();
-    test_enemy.update(game_map, player, 0.016f);
+    test_enemy.update(game_map, empty_props, player, 0.016f);
     assert(test_enemy.getState() == EnemyState::attack);
     assert(player.getHealth() == health_before - 1);
-    test_enemy.update(game_map, player, 0.016f);
+    test_enemy.update(game_map, empty_props, player, 0.016f);
     assert(player.getHealth() == health_before - 1);
 
     for (int hit = 0; hit < enemy_max_health; hit++) {

@@ -20,7 +20,8 @@ GameEngine::GameEngine()
       demo_elapsed(0.0f),
       demo_shot_index(0),
       skip_fps_sample(false),
-      current_theme_index(0) {
+      current_theme_index(0),
+      manual_theme_selected(false) {
 }
 
 // GameEngine::~GameEngine()
@@ -42,6 +43,18 @@ void GameEngine::enableDemoMode(const std::string &output_dir) {
     demo_output_dir = output_dir;
     demo_elapsed = 0.0f;
     demo_shot_index = 0;
+}
+
+// void GameEngine::setThemeIndex(int index)
+// └── selects a specific map theme (disables random startup pick when set via --map)
+void GameEngine::setThemeIndex(int index) {
+    int count = theme_registry.getThemeCount();
+    if (count <= 0) {
+        current_theme_index = 0;
+        return;
+    }
+    current_theme_index = ((index % count) + count) % count;
+    manual_theme_selected = true;
 }
 
 // bool GameEngine::initialize()
@@ -84,6 +97,9 @@ bool GameEngine::initialize() {
     glEnable(GL_NORMALIZE);
 
     texture_manager.loadAll();
+    if (!manual_theme_selected) {
+        selectRandomTheme(false);
+    }
     resetGame();
 
     if (demo_mode) {
@@ -144,7 +160,7 @@ void GameEngine::resetGame() {
     player.setPosition(spawn_x, spawn_z, game_map.getFloorHeightAt(spawn_x, spawn_z));
     player.setYawAngle(best_yaw);
 
-    enemy_manager.spawnEnemies(game_map, player, theme.rare_enemy_count);
+    enemy_manager.spawnEnemies(game_map, prop_manager, player, theme.rare_enemy_count);
     if (!demo_mode) {
         setMouseCaptured(true);
     }
@@ -230,8 +246,24 @@ void GameEngine::setMouseCaptured(bool captured) {
     }
 }
 
+// void GameEngine::selectRandomTheme(bool avoid_current)
+// └── rotates randomly across all registered maps, optionally skipping the current one
+void GameEngine::selectRandomTheme(bool avoid_current) {
+    int count = theme_registry.getThemeCount();
+    if (count <= 1) {
+        current_theme_index = 0;
+        return;
+    }
+
+    int next_index = std::rand() % count;
+    if (avoid_current && next_index == current_theme_index) {
+        next_index = (next_index + 1 + (std::rand() % (count - 1))) % count;
+    }
+    current_theme_index = next_index;
+}
+
 // void GameEngine::updateFrame(float delta_time)
-// └── advances simulation subsystems by delta_time seconds
+// └── advances simulation subsystems and rotates to a random map on reaching the exit
 void GameEngine::updateFrame(float delta_time) {
     lantern.update(delta_time);
     light_manager.update(delta_time);
@@ -247,7 +279,12 @@ void GameEngine::updateFrame(float delta_time) {
 
     if (!isGameplayFrozen()) {
         player.update(input_state, game_map, prop_manager, delta_time);
-        enemy_manager.updateAll(game_map, player, delta_time);
+        enemy_manager.updateAll(game_map, prop_manager, player, delta_time);
+
+        if (!demo_mode && game_map.isExitAt(player.getX(), player.getZ())) {
+            selectRandomTheme(true);
+            resetGame();
+        }
     }
 }
 
@@ -274,7 +311,7 @@ void GameEngine::renderFrame() {
     world_renderer.drawMaze(game_map, texture_manager);
     prop_manager.drawAll(texture_manager.getTexture(TextureId::wall));
     light_manager.drawFixtures();
-    enemy_manager.drawAll(player, lantern, texture_manager.getTexture(TextureId::enemy));
+    enemy_manager.drawAll(player, lantern, texture_manager);
 
     // 3. disable fog before drawing first-person overlays and 2d hud
     glDisable(GL_FOG);
@@ -304,15 +341,14 @@ void GameEngine::updateDemoScript(float delta_time) {
     demo_elapsed += delta_time;
 
     input_state.clearAll();
-    if (demo_elapsed < 1.2f) {
+    if (demo_elapsed < 0.7f) {
         input_state.setMoveForward(true);
-        player.rotateLook(12.0f * std::sin(demo_elapsed * 2.0f) * delta_time, 6.0f * std::sin(demo_elapsed * 2.5f) * delta_time);
-    } else if (demo_elapsed < 2.2f) {
-        input_state.setMoveForward(true);
-        player.rotateLook(-22.0f * delta_time, -4.0f * delta_time);
+    } else if (demo_elapsed < 1.6f) {
+        player.rotateLook(18.0f * delta_time, 10.0f * delta_time);
+    } else if (demo_elapsed < 2.4f) {
+        player.rotateLook(-24.0f * delta_time, -8.0f * delta_time);
     } else {
-        input_state.setMoveLeft(true);
-        player.rotateLook(18.0f * delta_time, 0.0f);
+        player.rotateLook(12.0f * delta_time, 0.0f);
     }
 
     // toggle minimap mid-demo so screenshots verify it visually
@@ -389,6 +425,12 @@ void GameEngine::handleKeyEvent(int key, int action) {
     } else if (key == GLFW_KEY_TAB) {
         setMouseCaptured(!is_mouse_captured);
     } else if (key == GLFW_KEY_R) {
+        resetGame();
+    } else if (key == GLFW_KEY_LEFT_BRACKET) {
+        setThemeIndex(current_theme_index - 1);
+        resetGame();
+    } else if (key == GLFW_KEY_RIGHT_BRACKET) {
+        setThemeIndex(current_theme_index + 1);
         resetGame();
     } else if (key == GLFW_KEY_F) {
         lantern.toggle();

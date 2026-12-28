@@ -55,6 +55,8 @@ void PropManager::drawAll(GLuint wall_texture) const {
     for (const WorldProp &prop : props) {
         if (prop.type == PropType::office_pillar) {
             drawOfficePillar(prop);
+        } else if (prop.type == PropType::garage_pillar) {
+            drawGaragePillar(prop);
         }
     }
 
@@ -134,5 +136,49 @@ void PropManager::drawOfficePillar(const WorldProp &prop) const {
     glScalef(half * 2.14f, 0.12f, half * 2.14f);
     PrimitiveMesh::drawCube(1.0f);
     glPopMatrix();
+    glEnable(GL_TEXTURE_2D);
+}
+
+// void PropManager::drawGaragePillar(const WorldProp &prop) const
+// └── draws a sturdy concrete parking column with a yellow safety band and plinth
+void PropManager::drawGaragePillar(const WorldProp &prop) const {
+    float half = prop.radius;
+    float bottom_y = prop.pos_y;
+    float height = prop.height;
+
+    glDisable(GL_TEXTURE_2D);
+
+    // concrete column shaft
+    glColor3f(0.46f, 0.48f, 0.50f);
+    glPushMatrix();
+    glTranslatef(prop.pos_x, bottom_y + height * 0.5f, prop.pos_z);
+    glScalef(half * 2.0f, height, half * 2.0f);
+    PrimitiveMesh::drawCube(1.0f);
+    glPopMatrix();
+
+    // heavy lower concrete base plinth
+    glColor3f(0.32f, 0.33f, 0.35f);
+    glPushMatrix();
+    glTranslatef(prop.pos_x, bottom_y + 0.22f, prop.pos_z);
+    glScalef(half * 2.25f, 0.44f, half * 2.25f);
+    PrimitiveMesh::drawCube(1.0f);
+    glPopMatrix();
+
+    // high-visibility yellow safety band around bumper/eye level
+    glColor3f(0.86f, 0.68f, 0.14f);
+    glPushMatrix();
+    glTranslatef(prop.pos_x, bottom_y + 1.05f, prop.pos_z);
+    glScalef(half * 2.08f, 0.38f, half * 2.08f);
+    PrimitiveMesh::drawCube(1.0f);
+    glPopMatrix();
+
+    // black stripe splitting the yellow safety band
+    glColor3f(0.14f, 0.14f, 0.14f);
+    glPushMatrix();
+    glTranslatef(prop.pos_x, bottom_y + 1.05f, prop.pos_z);
+    glScalef(half * 2.11f, 0.10f, half * 2.11f);
+    PrimitiveMesh::drawCube(1.0f);
+    glPopMatrix();
+
     glEnable(GL_TEXTURE_2D);
 }

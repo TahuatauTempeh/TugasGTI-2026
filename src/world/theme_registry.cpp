@@ -52,11 +52,53 @@ void ThemeRegistry::registerDefaultThemes() {
     level_zero.ceiling_texture_style = ProceduralTextureStyle::drop_ceiling;
 
     // rare entity liminal tuning with pillars and elevated stepped rooms
-    level_zero.rare_enemy_count = 2;
+    level_zero.rare_enemy_count = 4;
     level_zero.has_pillars = true;
     level_zero.has_stepped_levels = true;
 
     themes.push_back(level_zero);
+
+    // map 2: habitable parking garage
+    MapTheme parking_garage{};
+    parking_garage.theme_id = 1;
+    parking_garage.name = "HABITABLE PARKING GARAGE";
+    parking_garage.base_ceiling_height = 3.2f;
+    parking_garage.tall_ceiling_height = 4.8f;
+    parking_garage.upper_floor_height = 1.4f;
+
+    // cold concrete fog and dark shadowy ambience
+    parking_garage.fog_color[0] = 0.07f;
+    parking_garage.fog_color[1] = 0.08f;
+    parking_garage.fog_color[2] = 0.09f;
+    parking_garage.fog_start = 4.0f;
+    parking_garage.fog_end = 26.0f;
+
+    parking_garage.ambient_color[0] = 0.11f;
+    parking_garage.ambient_color[1] = 0.12f;
+    parking_garage.ambient_color[2] = 0.13f;
+
+    parking_garage.clear_color[0] = 0.05f;
+    parking_garage.clear_color[1] = 0.06f;
+    parking_garage.clear_color[2] = 0.07f;
+
+    // warm amber hanging sodium-vapor strip lights
+    parking_garage.mini_light_color[0] = 1.0f;
+    parking_garage.mini_light_color[1] = 0.72f;
+    parking_garage.mini_light_color[2] = 0.34f;
+    parking_garage.mini_light_range = 13.5f;
+    parking_garage.mini_light_spacing = 4;
+    parking_garage.fixture_style = LightFixtureStyle::sodium_strip;
+
+    // procedural poured concrete textures
+    parking_garage.wall_texture_style = ProceduralTextureStyle::concrete_wall;
+    parking_garage.floor_texture_style = ProceduralTextureStyle::concrete_floor;
+    parking_garage.ceiling_texture_style = ProceduralTextureStyle::concrete_ceiling;
+
+    parking_garage.rare_enemy_count = 4;
+    parking_garage.has_pillars = true;
+    parking_garage.has_stepped_levels = true;
+
+    themes.push_back(parking_garage);
 }
 
 // query methods

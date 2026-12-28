@@ -79,7 +79,7 @@ void HudRenderer::draw(
 
     // compact control hint along the bottom edge
     glColor4f(0.95f, 0.94f, 0.80f, 1.0f);
-    const char *control_hint = "[WASD] Move [Mouse] Aim [LMB] Shoot [F] Lantern [M] Map [[/]] Level [TAB] Cursor [R] Reset [ESC] Quit";
+    const char *control_hint = "[WASD] Move [Mouse] Aim [LMB] Shoot [F] Lantern [M] Map [ / ] Level [TAB] Cursor [R] Reset [ESC] Quit";
     BitmapFont::drawText(12.0f * scale, 9.0f * scale, 1.25f * scale, control_hint);
 
     // center crosshair that flashes orange during muzzle flash
@@ -192,6 +192,7 @@ void HudRenderer::drawMinimap(int viewport_width, int viewport_height, float ui_
     glEnd();
 
     // draw walls, low floors, tall halls, elevated rooms, ramps, and exit portal
+    bool is_garage = game_map.getActiveTheme().theme_id == 1;
     glBegin(GL_QUADS);
     for (int cell_z = 0; cell_z < map_height; cell_z++) {
         for (int cell_x = 0; cell_x < map_width; cell_x++) {
@@ -199,18 +200,34 @@ void HudRenderer::drawMinimap(int viewport_width, int viewport_height, float ui_
             float pos_z = static_cast<float>(cell_z) * cell_size;
             MapCell cell = game_map.getCell(cell_x, cell_z);
             if (cell.type == CellType::wall) {
-                glColor3f(0.45f, 0.42f, 0.30f);
+                if (is_garage) {
+                    glColor3f(0.38f, 0.41f, 0.45f);
+                } else {
+                    glColor3f(0.45f, 0.42f, 0.30f);
+                }
             } else if (cell.type == CellType::exit_portal) {
                 glColor3f(0.2f, 0.95f, 0.85f);
             } else if (cell.type == CellType::ramp_north || cell.type == CellType::ramp_south
                 || cell.type == CellType::ramp_east || cell.type == CellType::ramp_west) {
-                glColor3f(0.75f, 0.65f, 0.28f);
+                glColor3f(0.86f, 0.68f, 0.22f);
             } else if (cell.floor_height > 0.2f) {
-                glColor3f(0.38f, 0.36f, 0.26f);
+                if (is_garage) {
+                    glColor3f(0.30f, 0.33f, 0.37f);
+                } else {
+                    glColor3f(0.38f, 0.36f, 0.26f);
+                }
             } else if (cell.section_id == 1) {
-                glColor3f(0.28f, 0.27f, 0.20f);
+                if (is_garage) {
+                    glColor3f(0.22f, 0.24f, 0.28f);
+                } else {
+                    glColor3f(0.28f, 0.27f, 0.20f);
+                }
             } else {
-                glColor3f(0.20f, 0.19f, 0.15f);
+                if (is_garage) {
+                    glColor3f(0.16f, 0.18f, 0.21f);
+                } else {
+                    glColor3f(0.20f, 0.19f, 0.15f);
+                }
             }
             glVertex2f(pos_x, pos_z);
             glVertex2f(pos_x + cell_size, pos_z);

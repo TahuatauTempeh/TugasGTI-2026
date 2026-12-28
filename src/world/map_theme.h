@@ -5,6 +5,7 @@
 // selects which glowing mesh fixture is drawn for a map's mini lights
 enum class LightFixtureStyle {
     ceiling_panel,
+    sodium_strip,
     hanging_bulb,
     streetlamp,
     emergency_red,
@@ -14,6 +15,7 @@ enum class LightFixtureStyle {
 // selects which procedural 3d prop mesh to place in the world
 enum class PropType {
     office_pillar,
+    garage_pillar,
     office_desk,
     pine_tree,
     leafy_tree,
@@ -27,6 +29,7 @@ enum class ProceduralTextureStyle {
     drop_ceiling,
     concrete_wall,
     concrete_floor,
+    concrete_ceiling,
     pool_tile
 };
 

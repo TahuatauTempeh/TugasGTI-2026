@@ -120,6 +120,42 @@ void LightManager::drawFixtures() const {
             glVertex3f(light.pos_x + inner_half, glow_y, light.pos_z + inner_half);
             glVertex3f(light.pos_x - inner_half, glow_y, light.pos_z + inner_half);
             glEnd();
+        } else if (light.fixture_style == LightFixtureStyle::sodium_strip) {
+            // hanging rectangular sodium-vapor tube fixture suspended slightly below ceiling
+            float hang_y = panel_y - 0.14f;
+            float half_w = 0.85f;
+            float half_d = 0.14f;
+
+            // metal housing bar above the glowing tube
+            glColor3f(0.16f, 0.17f, 0.18f);
+            glBegin(GL_QUADS);
+            glVertex3f(light.pos_x - half_w - 0.06f, hang_y + 0.02f, light.pos_z - half_d - 0.04f);
+            glVertex3f(light.pos_x + half_w + 0.06f, hang_y + 0.02f, light.pos_z - half_d - 0.04f);
+            glVertex3f(light.pos_x + half_w + 0.06f, hang_y + 0.02f, light.pos_z + half_d + 0.04f);
+            glVertex3f(light.pos_x - half_w - 0.06f, hang_y + 0.02f, light.pos_z + half_d + 0.04f);
+            glEnd();
+
+            // vertical suspension rods
+            glColor3f(0.22f, 0.22f, 0.24f);
+            glBegin(GL_LINES);
+            glVertex3f(light.pos_x - half_w * 0.7f, light.pos_y, light.pos_z);
+            glVertex3f(light.pos_x - half_w * 0.7f, hang_y + 0.02f, light.pos_z);
+            glVertex3f(light.pos_x + half_w * 0.7f, light.pos_y, light.pos_z);
+            glVertex3f(light.pos_x + half_w * 0.7f, hang_y + 0.02f, light.pos_z);
+            glEnd();
+
+            // warm amber glowing diffuser bar
+            glColor3f(
+                std::min(1.0f, light.color_r * (0.30f + 0.70f * intensity)),
+                std::min(1.0f, light.color_g * (0.30f + 0.70f * intensity)),
+                std::min(1.0f, light.color_b * (0.30f + 0.70f * intensity))
+            );
+            glBegin(GL_QUADS);
+            glVertex3f(light.pos_x - half_w, hang_y, light.pos_z - half_d);
+            glVertex3f(light.pos_x + half_w, hang_y, light.pos_z - half_d);
+            glVertex3f(light.pos_x + half_w, hang_y, light.pos_z + half_d);
+            glVertex3f(light.pos_x - half_w, hang_y, light.pos_z + half_d);
+            glEnd();
         } else {
             // fallback small glowing bulb quad for non-panel themes
             float bulb_half = 0.16f;
