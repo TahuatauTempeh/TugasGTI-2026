@@ -80,54 +80,57 @@ void PropManager::drawOfficePillar(const WorldProp &prop) const {
     float half = prop.radius;
     float bottom_y = prop.pos_y;
     float top_y = prop.pos_y + prop.height;
-    // tile texture vertically on tall atrium pillars so wallpaper/tiles never stretch
-    float top_v = prop.height > wall_height * 1.4f ? prop.height / wall_height : 1.0f;
+    // match world-space wall tile density so pillars stay seamless at any ceiling height
+    const float wall_tile_scale = 3.0f;
+    float v_bot = bottom_y / wall_tile_scale;
+    float v_top = top_y / wall_tile_scale;
+    float u_span = (half * 2.0f) / wall_tile_scale;
 
     // main textured shaft
     glColor3f(0.95f, 0.93f, 0.85f);
     glBegin(GL_QUADS);
     // north face
     glNormal3f(0.0f, 0.0f, -1.0f);
-    glTexCoord2f(0.0f, 0.0f);
+    glTexCoord2f(0.0f, v_bot);
     glVertex3f(prop.pos_x - half, bottom_y, prop.pos_z - half);
-    glTexCoord2f(0.5f, 0.0f);
+    glTexCoord2f(u_span, v_bot);
     glVertex3f(prop.pos_x + half, bottom_y, prop.pos_z - half);
-    glTexCoord2f(0.5f, top_v);
+    glTexCoord2f(u_span, v_top);
     glVertex3f(prop.pos_x + half, top_y, prop.pos_z - half);
-    glTexCoord2f(0.0f, top_v);
+    glTexCoord2f(0.0f, v_top);
     glVertex3f(prop.pos_x - half, top_y, prop.pos_z - half);
 
     // south face
     glNormal3f(0.0f, 0.0f, 1.0f);
-    glTexCoord2f(0.0f, 0.0f);
+    glTexCoord2f(0.0f, v_bot);
     glVertex3f(prop.pos_x + half, bottom_y, prop.pos_z + half);
-    glTexCoord2f(0.5f, 0.0f);
+    glTexCoord2f(u_span, v_bot);
     glVertex3f(prop.pos_x - half, bottom_y, prop.pos_z + half);
-    glTexCoord2f(0.5f, top_v);
+    glTexCoord2f(u_span, v_top);
     glVertex3f(prop.pos_x - half, top_y, prop.pos_z + half);
-    glTexCoord2f(0.0f, top_v);
+    glTexCoord2f(0.0f, v_top);
     glVertex3f(prop.pos_x + half, top_y, prop.pos_z + half);
 
     // west face
     glNormal3f(-1.0f, 0.0f, 0.0f);
-    glTexCoord2f(0.0f, 0.0f);
+    glTexCoord2f(0.0f, v_bot);
     glVertex3f(prop.pos_x - half, bottom_y, prop.pos_z + half);
-    glTexCoord2f(0.5f, 0.0f);
+    glTexCoord2f(u_span, v_bot);
     glVertex3f(prop.pos_x - half, bottom_y, prop.pos_z - half);
-    glTexCoord2f(0.5f, top_v);
+    glTexCoord2f(u_span, v_top);
     glVertex3f(prop.pos_x - half, top_y, prop.pos_z - half);
-    glTexCoord2f(0.0f, top_v);
+    glTexCoord2f(0.0f, v_top);
     glVertex3f(prop.pos_x - half, top_y, prop.pos_z + half);
 
     // east face
     glNormal3f(1.0f, 0.0f, 0.0f);
-    glTexCoord2f(0.0f, 0.0f);
+    glTexCoord2f(0.0f, v_bot);
     glVertex3f(prop.pos_x + half, bottom_y, prop.pos_z - half);
-    glTexCoord2f(0.5f, 0.0f);
+    glTexCoord2f(u_span, v_bot);
     glVertex3f(prop.pos_x + half, bottom_y, prop.pos_z + half);
-    glTexCoord2f(0.5f, top_v);
+    glTexCoord2f(u_span, v_top);
     glVertex3f(prop.pos_x + half, top_y, prop.pos_z + half);
-    glTexCoord2f(0.0f, top_v);
+    glTexCoord2f(0.0f, v_top);
     glVertex3f(prop.pos_x + half, top_y, prop.pos_z - half);
     glEnd();
 

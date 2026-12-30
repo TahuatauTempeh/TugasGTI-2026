@@ -304,16 +304,17 @@ void WorldRenderer::drawCeiling(const GameMap &game_map, int cell_x, int cell_z)
 }
 
 // void WorldRenderer::drawCeilingDrops(const GameMap &game_map, int cell_x, int cell_z) const
-// └── seals sharp vertical gaps between tall atriums and lower corridors using smooth corners
+// └── seals sharp vertical gaps between tall atriums and lower corridors using world-space wall uvs
 void WorldRenderer::drawCeilingDrops(const GameMap &game_map, int cell_x, int cell_z) const {
     MapCell cell = game_map.getCell(cell_x, cell_z);
     float min_x = static_cast<float>(cell_x) * cell_size;
     float max_x = min_x + cell_size;
     float min_z = static_cast<float>(cell_z) * cell_size;
     float max_z = min_z + cell_size;
+    const float wall_tile_scale = 3.0f;
 
     // seal only sharp ceiling drops (> 2.2f) because gentler slopes already blend smoothly
-    auto drawDrop = [&](int nx, int nz, float ax, float az, int avx, int avz, float bx, float bz, int bvx, int bvz, float norm_x, float norm_z) {
+    auto drawDrop = [&](int nx, int nz, float ax, float az, int avx, int avz, float bx, float bz, int bvx, int bvz, float u_a, float u_b, float norm_x, float norm_z) {
         if (game_map.isWall(nx, nz)) {
             return;
         }
@@ -323,41 +324,40 @@ void WorldRenderer::drawCeilingDrops(const GameMap &game_map, int cell_x, int ce
             float top_b = game_map.getSmoothCornerCeilingHeight(bvx, bvz, cell.ceiling_height);
             float bot_a = game_map.getSmoothCornerCeilingHeight(avx, avz, neighbor.ceiling_height);
             float bot_b = game_map.getSmoothCornerCeilingHeight(bvx, bvz, neighbor.ceiling_height);
-            float drop_span = std::max(top_a - bot_a, top_b - bot_b);
-            float max_v = drop_span > wall_height * 1.4f ? drop_span / wall_height : 0.5f;
             glBegin(GL_QUADS);
             glNormal3f(norm_x, 0.0f, norm_z);
-            glTexCoord2f(0.0f, 0.0f);
+            glTexCoord2f(u_a, bot_a / wall_tile_scale);
             glVertex3f(ax, bot_a, az);
-            glTexCoord2f(1.0f, 0.0f);
+            glTexCoord2f(u_b, bot_b / wall_tile_scale);
             glVertex3f(bx, bot_b, bz);
-            glTexCoord2f(1.0f, max_v);
+            glTexCoord2f(u_b, top_b / wall_tile_scale);
             glVertex3f(bx, top_b, bz);
-            glTexCoord2f(0.0f, max_v);
+            glTexCoord2f(u_a, top_a / wall_tile_scale);
             glVertex3f(ax, top_a, az);
             glEnd();
         }
     };
 
-    drawDrop(cell_x, cell_z - 1, min_x, min_z, cell_x, cell_z, max_x, min_z, cell_x + 1, cell_z, 0.0f, 1.0f);
-    drawDrop(cell_x, cell_z + 1, max_x, max_z, cell_x + 1, cell_z + 1, min_x, max_z, cell_x, cell_z + 1, 0.0f, -1.0f);
-    drawDrop(cell_x - 1, cell_z, min_x, max_z, cell_x, cell_z + 1, min_x, min_z, cell_x, cell_z, 1.0f, 0.0f);
-    drawDrop(cell_x + 1, cell_z, max_x, min_z, cell_x + 1, cell_z, max_x, max_z, cell_x + 1, cell_z + 1, -1.0f, 0.0f);
+    drawDrop(cell_x, cell_z - 1, min_x, min_z, cell_x, cell_z, max_x, min_z, cell_x + 1, cell_z, min_x / wall_tile_scale, max_x / wall_tile_scale, 0.0f, 1.0f);
+    drawDrop(cell_x, cell_z + 1, max_x, max_z, cell_x + 1, cell_z + 1, min_x, max_z, cell_x, cell_z + 1, max_x / wall_tile_scale, min_x / wall_tile_scale, 0.0f, -1.0f);
+    drawDrop(cell_x - 1, cell_z, min_x, max_z, cell_x, cell_z + 1, min_x, min_z, cell_x, cell_z, max_z / wall_tile_scale, min_z / wall_tile_scale, 1.0f, 0.0f);
+    drawDrop(cell_x + 1, cell_z, max_x, min_z, cell_x + 1, cell_z, max_x, max_z, cell_x + 1, cell_z + 1, min_z / wall_tile_scale, max_z / wall_tile_scale, -1.0f, 0.0f);
 }
 
 // void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_z) const
-// └── draws exposed wall sides, tiling textures vertically on multi-story atrium walls
+// └── draws exposed wall sides with continuous world-space uvs so walls never seam or skew
 void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_z) const {
     float min_x = static_cast<float>(cell_x) * cell_size;
     float max_x = min_x + cell_size;
     float min_z = static_cast<float>(cell_z) * cell_size;
     float max_z = min_z + cell_size;
+    // shared world-space tile size so walls repeat seamlessly across all heights and neighbors
+    const float wall_tile_scale = 3.0f;
 
-    auto computeTopUv = [](float bottom_y, float top_y) -> float {
-        float wall_span = top_y - bottom_y;
-        // tile textures cleanly per story on tall walls while keeping single-story walls un-wrapped
-        return wall_span > wall_height * 1.4f ? wall_span / wall_height : 1.0f;
-    };
+    float u_min_x = min_x / wall_tile_scale;
+    float u_max_x = max_x / wall_tile_scale;
+    float u_min_z = min_z / wall_tile_scale;
+    float u_max_z = max_z / wall_tile_scale;
 
     // north face (facing negative z)
     if (!game_map.isWall(cell_x, cell_z - 1)) {
@@ -368,16 +368,15 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
             : (neighbor.type == CellType::water ? neighbor.floor_height - 0.05f : game_map.getSmoothCornerFloorHeight(cell_x + 1, cell_z, neighbor.floor_height) - 0.05f);
         float top_a = game_map.getSmoothCornerCeilingHeight(cell_x, cell_z, neighbor.ceiling_height) + 0.05f;
         float top_b = game_map.getSmoothCornerCeilingHeight(cell_x + 1, cell_z, neighbor.ceiling_height) + 0.05f;
-        float top_v = computeTopUv(std::min(bottom_a, bottom_b), std::max(top_a, top_b));
         glBegin(GL_QUADS);
         glNormal3f(0.0f, 0.0f, -1.0f);
-        glTexCoord2f(0.0f, 0.0f);
+        glTexCoord2f(u_min_x, bottom_a / wall_tile_scale);
         glVertex3f(min_x, bottom_a, min_z);
-        glTexCoord2f(1.0f, 0.0f);
+        glTexCoord2f(u_max_x, bottom_b / wall_tile_scale);
         glVertex3f(max_x, bottom_b, min_z);
-        glTexCoord2f(1.0f, top_v);
+        glTexCoord2f(u_max_x, top_b / wall_tile_scale);
         glVertex3f(max_x, top_b, min_z);
-        glTexCoord2f(0.0f, top_v);
+        glTexCoord2f(u_min_x, top_a / wall_tile_scale);
         glVertex3f(min_x, top_a, min_z);
         glEnd();
     }
@@ -391,16 +390,15 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
             : (neighbor.type == CellType::water ? neighbor.floor_height - 0.05f : game_map.getSmoothCornerFloorHeight(cell_x, cell_z + 1, neighbor.floor_height) - 0.05f);
         float top_a = game_map.getSmoothCornerCeilingHeight(cell_x + 1, cell_z + 1, neighbor.ceiling_height) + 0.05f;
         float top_b = game_map.getSmoothCornerCeilingHeight(cell_x, cell_z + 1, neighbor.ceiling_height) + 0.05f;
-        float top_v = computeTopUv(std::min(bottom_a, bottom_b), std::max(top_a, top_b));
         glBegin(GL_QUADS);
         glNormal3f(0.0f, 0.0f, 1.0f);
-        glTexCoord2f(0.0f, 0.0f);
+        glTexCoord2f(u_max_x, bottom_a / wall_tile_scale);
         glVertex3f(max_x, bottom_a, max_z);
-        glTexCoord2f(1.0f, 0.0f);
+        glTexCoord2f(u_min_x, bottom_b / wall_tile_scale);
         glVertex3f(min_x, bottom_b, max_z);
-        glTexCoord2f(1.0f, top_v);
+        glTexCoord2f(u_min_x, top_b / wall_tile_scale);
         glVertex3f(min_x, top_b, max_z);
-        glTexCoord2f(0.0f, top_v);
+        glTexCoord2f(u_max_x, top_a / wall_tile_scale);
         glVertex3f(max_x, top_a, max_z);
         glEnd();
     }
@@ -414,16 +412,15 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
             : (neighbor.type == CellType::water ? neighbor.floor_height - 0.05f : game_map.getSmoothCornerFloorHeight(cell_x, cell_z, neighbor.floor_height) - 0.05f);
         float top_a = game_map.getSmoothCornerCeilingHeight(cell_x, cell_z + 1, neighbor.ceiling_height) + 0.05f;
         float top_b = game_map.getSmoothCornerCeilingHeight(cell_x, cell_z, neighbor.ceiling_height) + 0.05f;
-        float top_v = computeTopUv(std::min(bottom_a, bottom_b), std::max(top_a, top_b));
         glBegin(GL_QUADS);
         glNormal3f(-1.0f, 0.0f, 0.0f);
-        glTexCoord2f(0.0f, 0.0f);
+        glTexCoord2f(u_max_z, bottom_a / wall_tile_scale);
         glVertex3f(min_x, bottom_a, max_z);
-        glTexCoord2f(1.0f, 0.0f);
+        glTexCoord2f(u_min_z, bottom_b / wall_tile_scale);
         glVertex3f(min_x, bottom_b, min_z);
-        glTexCoord2f(1.0f, top_v);
+        glTexCoord2f(u_min_z, top_b / wall_tile_scale);
         glVertex3f(min_x, top_b, min_z);
-        glTexCoord2f(0.0f, top_v);
+        glTexCoord2f(u_max_z, top_a / wall_tile_scale);
         glVertex3f(min_x, top_a, max_z);
         glEnd();
     }
@@ -437,16 +434,15 @@ void WorldRenderer::drawWallFaces(const GameMap &game_map, int cell_x, int cell_
             : (neighbor.type == CellType::water ? neighbor.floor_height - 0.05f : game_map.getSmoothCornerFloorHeight(cell_x + 1, cell_z + 1, neighbor.floor_height) - 0.05f);
         float top_a = game_map.getSmoothCornerCeilingHeight(cell_x + 1, cell_z, neighbor.ceiling_height) + 0.05f;
         float top_b = game_map.getSmoothCornerCeilingHeight(cell_x + 1, cell_z + 1, neighbor.ceiling_height) + 0.05f;
-        float top_v = computeTopUv(std::min(bottom_a, bottom_b), std::max(top_a, top_b));
         glBegin(GL_QUADS);
         glNormal3f(1.0f, 0.0f, 0.0f);
-        glTexCoord2f(0.0f, 0.0f);
+        glTexCoord2f(u_min_z, bottom_a / wall_tile_scale);
         glVertex3f(max_x, bottom_a, min_z);
-        glTexCoord2f(1.0f, 0.0f);
+        glTexCoord2f(u_max_z, bottom_b / wall_tile_scale);
         glVertex3f(max_x, bottom_b, max_z);
-        glTexCoord2f(1.0f, top_v);
+        glTexCoord2f(u_max_z, top_b / wall_tile_scale);
         glVertex3f(max_x, top_b, max_z);
-        glTexCoord2f(0.0f, top_v);
+        glTexCoord2f(u_min_z, top_a / wall_tile_scale);
         glVertex3f(max_x, top_a, min_z);
         glEnd();
     }
